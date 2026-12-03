@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
+    "db:seed": "prisma db seed",
     "postinstall": "prisma generate",
     "prepare": "husky"
   },

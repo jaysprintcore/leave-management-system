@@ -15,17 +15,20 @@ All tables have `created_at`, `updated_at`, and nullable `deleted_at` columns. L
 
 ## Database setup
 
-1. Create a PostgreSQL database and copy `.env.dev.example` to `.env`.
+1. Create a PostgreSQL database and copy `.env.dev.example` to `.env.dev`.
 2. Set `DATABASE_URL` to the connection URL for that database. Set `SHADOW_DATABASE_URL` if you use Prisma's shadow database for development migrations.
 3. From `lms-backend`, run:
 
    ```sh
    npx prisma migrate dev
    npx prisma generate
+   npm run db:seed
    npm run dev
    ```
 
 The first migration creates the original starter's `User` and `Roles` tables. The LMS migration renames and transforms those tables into `users`, preserving IDs, email addresses, password hashes, active state, and recognized admin roles, then creates the seven leave-management tables. Apply the migrations in order; do not edit an already-applied migration.
+
+Before seeding, set `ADMIN_FULL_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in your ignored local `.env.dev`. The seed hashes the password and creates or updates the configured admin account. The password must satisfy the registration password policy. Do not put these credentials in `.env.dev.example` or commit them.
 
 ## Database-enforced rules
 
@@ -39,4 +42,4 @@ The active-only unique indexes use PostgreSQL partial indexes and are defined in
 
 ## Rules for the service layer
 
-The schema does not calculate workdays or prevent date-overlap races by itself. Leave-day calculation must exclude weekends and active holidays, and requests must be checked for same-year dates and overlap with pending or approved requests. Approval, rejection, and cancellation must lock the balance/request rows and update the balance, request status, ledger, and audit log in one Prisma database transaction. API flows and the admin seed are not part of this database-foundation milestone.
+The schema does not calculate workdays or prevent date-overlap races by itself. Leave-day calculation must exclude weekends and active holidays, and requests must be checked for same-year dates and overlap with pending or approved requests. Approval, rejection, and cancellation must lock the balance/request rows and update the balance, request status, ledger, and audit log in one Prisma database transaction. Leave-management API flows are not part of this database-foundation milestone.
