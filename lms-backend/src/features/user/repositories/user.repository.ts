@@ -8,34 +8,37 @@ export class UserRepository {
   }
 
   async findUserByEmail(email: string) {
-    return this.prisma.user.findUnique({
-      where: { email },
+    return this.prisma.user.findFirst({
+      where: {
+        email: { equals: email, mode: 'insensitive' },
+        deletedAt: null,
+      },
       select: {
         id: true,
-        password: true,
-        role: { select: { name: true } },
+        passwordHash: true,
+        role: true,
+        isActive: true,
       },
     });
   }
 
   async findUserById(userId: string) {
-    return this.prisma.user.findUnique({
-      where: { id: userId },
+    return this.prisma.user.findFirst({
+      where: { id: userId, isActive: true, deletedAt: null },
       select: {
         id: true,
-        firstName: true,
-        lastName: true,
+        fullName: true,
         email: true,
       },
     });
   }
 
-  async createUser(data: { email: string; password: string; firstName: string }) {
+  async createUser(data: { email: string; passwordHash: string; fullName: string }) {
     return this.prisma.user.create({
       data,
       select: {
         id: true,
-        role: { select: { name: true } },
+        role: true,
       },
     });
   }

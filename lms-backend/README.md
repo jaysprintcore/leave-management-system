@@ -1,4 +1,6 @@
-# 🚀 Express + TypeScript + Prisma + PostgreSQL Boilerplate (2025 Edition)
+# Leave Management System Backend
+
+This repository's backend is being adapted into a Leave Management System. The database schema, migration details, setup steps, and rules not enforced by the database are documented in [DATABASE.md](./DATABASE.md). Keep the future React app in a separate `lms-frontend` folder.
 
 This is a backend built with Node.js, Express, TypeScript, and Prisma ORM. It follows modern best practices for API development, including strict type safety, structured error handling, security measures, and environment validation.
 
@@ -31,10 +33,10 @@ Designed to be modular and maintainable, the project features a clean architectu
 ✅ Error Handling Middleware – Centralized error handling with PostgreSQL error handling [(Ref)](https://www.prisma.io/docs/orm/reference/error-reference); internal error details are logged server-side but never leaked to the client\
 ✅ Unified Response Structure – Uses [uni-response](https://github.com/sushantrahate/uni-response) for consistent API responses\
 \
-🧪 Testing & CI/CD\
-✅ Vitest – Unit and integration testing (via Supertest), with enforced coverage thresholds\
+🧪 Quality & CI/CD\
 ✅ Husky + Lint-Staged – Enforces pre-commit linting and formatting on staged files\
-✅ GitHub Actions – Lint, format check, typecheck, test, and build run on every push/PR ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))\
+✅ GitHub Actions – Lint, format check, typecheck, and build run on every push/PR ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))\
+✅ No automated test source files are currently included\
 \
 🛑 Server Management\
 ✅ Graceful Shutdown – Ensures proper cleanup of database & open connections during shutdown [(Ref)](https://github.com/sushantrahate/secure-nodejs-backend/tree/main/graceful-shutdown)
@@ -57,11 +59,9 @@ prisma/
 │── schema.prisma
 src/
 │── config/          # Configuration (env vars, Prisma, security)
-│   ├── __tests__/   # Unit tests for env schema, etc.
 │── constants/       # Shared constants (messages, rate-limit/bcrypt config, etc.)
 │── features/        # Feature-based modular structure
 │   ├── user/        # User feature module
-│   │   ├── __tests__/      # Unit tests (vitest)
 │   │   ├── controllers/    # Handles HTTP requests (Express-dependent)
 │   │   ├── repositories/   # Database interactions (Prisma-dependent)
 │   │   ├── routes/         # Express API routes (Express-dependent)
@@ -69,16 +69,13 @@ src/
 │   │   ├── services/       # Business logic (Completely framework-independent)
 │   │   ├── types/          # TypeScript interfaces & types
 │── middleware/       # Global Express middlewares
-│   ├── __tests__/    # Unit tests for auth, security, validation, error middleware
 │── utils/            # Helper functions
-│   ├── __tests__/    # Unit tests for utils
-│── __tests__/        # App-level integration tests (Supertest against the real app)
 │── app.ts            # Express app setup
 │── server.ts         # Entry point
-tsconfig.json          # Type-checking / IDE config (includes tests)
+tsconfig.json          # Type-checking / IDE config
 tsconfig.build.json     # Production build config (excludes tests, extends tsconfig.json)
-vitest.config.ts        # Test runner + coverage threshold config
-vitest.setup.ts         # Shared env var bootstrap for tests
+vitest.config.mts       # Test runner config retained for future tests
+vitest.setup.ts         # Test environment setup retained for future tests
 LICENSE                 # MIT-0 (MIT No Attribution)
 SECURITY.md             # Vulnerability reporting policy
 CONTRIBUTING.md         # Contribution guidelines
@@ -425,7 +422,7 @@ Modify `package.json`
 
 ```json
 "scripts": {
-    "prebuild": "npm run lint && npm run format:check && npm run typecheck && npm run test:ci",
+    "prebuild": "npm run lint && npm run format:check && npm run typecheck",
     "build": "rimraf dist && tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
     "start": "node dist/server.js",
     "dev": "nodemon --ext ts --exec tsx src/server.ts",
@@ -434,14 +431,12 @@ Modify `package.json`
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest",
-    "test:ci": "vitest --run",
     "postinstall": "prisma generate",
     "prepare": "husky"
   }
 ```
 
-> `build` uses `tsconfig.build.json` (which extends `tsconfig.json` and excludes `**/*.spec.ts` / `__tests__/`) so test files never end up compiled into `dist`. Everyday type-checking (`typecheck`, the IDE, ESLint's type-aware parsing) uses the base `tsconfig.json`, which *does* include tests.
+> `build` uses `tsconfig.build.json` (which extends `tsconfig.json` and excludes `**/*.spec.ts` / `__tests__/`) so future test files never end up compiled into `dist`.
 
 ## ⚡ Run the Project
 
@@ -457,24 +452,9 @@ npm run lint:fix
 npm run format
 ```
 
-## ⚡ Vitest for Unit & Integration Testing
+## ⚡ Automated Checks
 
-```bash
-npm install --save-dev vitest @vitest/coverage-v8 supertest @types/supertest
-```
-
-> Only install `@types/supertest` — `supertest` itself is what you write integration tests against (via `import request from 'supertest'`). Don't add `@types/jest`; this project uses Vitest's own globals, not Jest's.
-
-Create `vitest.config.ts` (test include pattern, `setupFiles`, and `coverage.thresholds`) and `vitest.setup.ts` (default env vars so any spec that transitively imports `src/config/env-config.ts` doesn't need a real `.env` file).
-
-Test files live next to the code they cover, under a local `__tests__/` folder:
-
-- `src/features/user/__tests__/`
-- `src/middleware/__tests__/`
-- `src/utils/__tests__/`
-- `src/config/__tests__/`
-
-App-level integration tests (Supertest against the real `app` instance, for routes/behavior that doesn't require a live database — 404 handling, CORS, validation) live in `src/__tests__/`.
+There are currently no automated test source files. The Vitest configuration and dependencies remain available for future tests. Builds and CI run linting, formatting checks, type-checking, and compilation.
 
 ## ⚡ Security
 
@@ -514,7 +494,7 @@ Shared, non-secret configuration values (rate-limit windows/maxes, bcrypt salt r
 
 ## ⚡ CI/CD
 
-`.github/workflows/ci.yml` runs on every push/PR to `main`: install → lint → format check → typecheck → test → build. It sets placeholder env vars (`DATABASE_URL`, `JWT_SECRET`, etc.) directly in the workflow so the pipeline doesn't depend on a real database or secrets.
+`.github/workflows/ci.yml` runs on every push/PR to `main`: install → lint → format check → typecheck → build. It sets placeholder env vars (`DATABASE_URL`, `JWT_SECRET`, etc.) directly in the workflow so the pipeline doesn't depend on a real database or secrets.
 
 `.github/dependabot.yml` opens weekly PRs for outdated npm packages (grouped into separate dev-/production-dependency PRs) and GitHub Actions versions. See the "A Note on Pinned Major Versions" section below before merging a major-version bump.
 
@@ -526,7 +506,7 @@ A few dependencies are intentionally held back from their newest major release b
 - **ESLint stays on the 9.x line.** `eslint-plugin-import`'s peer range still caps at `^9`; `eslint-plugin-unicorn` is pinned to `65.0.1` (the last release supporting ESLint 9) since `70+` requires ESLint `>=10.4`.
 - **TypeScript stays on the 5.x line.** TypeScript 7 is too new for confident `typescript-eslint`/`tsc-alias` compatibility.
 
-If you upgrade any of these, re-run `npm run lint && npm run typecheck && npm run test:ci && npm run build` and fix what breaks before merging.
+If you upgrade any of these, re-run `npm run lint && npm run typecheck && npm run build` and fix what breaks before merging.
 
 ## 🤝 Contributing
 

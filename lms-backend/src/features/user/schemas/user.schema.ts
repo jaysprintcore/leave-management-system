@@ -10,6 +10,12 @@ const specialCharacterErrorMessage =
   'Password must contain at least one special character (!@#$%^&*)';
 const passwordMismatchErrorMessage = 'Passwords do not match';
 
+const emailSchema = z
+  .string()
+  .email({ message: 'Invalid email format' })
+  .nonempty({ message: 'Email is required' })
+  .transform(email => email.toLowerCase());
+
 // Reusable password schema
 const passwordSchema = z
   .string()
@@ -29,10 +35,7 @@ const passwordSchema = z
 // Register schema
 export const registerSchema = z
   .object({
-    email: z
-      .string()
-      .email({ message: 'Invalid email format' })
-      .nonempty({ message: 'Email is required' }),
+    email: emailSchema,
     firstName: z
       .string()
       .min(2, { message: 'First name must be at least 2 characters long' })
@@ -52,9 +55,6 @@ export const registerSchema = z
 
 // Login schema
 export const loginSchema = z.object({
-  email: z
-    .string()
-    .email({ message: 'Invalid email format' })
-    .nonempty({ message: 'Email is required' }),
+  email: emailSchema,
   password: z.string().nonempty({ message: 'Password is required' }),
 });

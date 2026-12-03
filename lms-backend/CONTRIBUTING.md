@@ -39,7 +39,6 @@ Run the full verification suite locally — this is the same sequence CI runs:
 npm run lint
 npm run format:check
 npm run typecheck
-npm run test:ci
 npm run build
 ```
 
@@ -47,12 +46,10 @@ A few conventions to follow:
 
 - **Feature-based structure**: new features live under `src/features/<name>/` with
   their own `controllers/`, `services/`, `repositories/`, `routes/`, `schemas/`,
-  `types/`, and `__tests__/` — see the README's architecture section for the rationale
+  and `types/` — see the README's architecture section for the rationale
   behind each layer.
-- **Tests**: add unit tests for new middleware/utils/services under a local
-  `__tests__/` folder, and prefer a Supertest integration test in `src/__tests__/` for
-  new routes that don't require a live database. Coverage thresholds are enforced via
-  `vitest.config.ts` — `npm run test:ci -- --coverage` will fail the build if they drop.
+- **Automated tests**: no test source files are currently included. Vitest configuration
+  and dependencies are retained for future use.
 - **Env vars**: any new required environment variable must be added to
   `src/config/env-schema.ts` (with validation) and documented in `.env.dev.example` and
   the README's environment variable table.

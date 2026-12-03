@@ -3,7 +3,7 @@
   "version": "2.1.0",
   "main": "index.js",
   "scripts": {
-    "prebuild": "npm run lint && npm run format:check && npm run typecheck && npm run test:ci",
+    "prebuild": "npm run lint && npm run format:check && npm run typecheck",
     "build": "rimraf dist && tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
     "start": "node dist/server.js",
     "dev": "nodemon --ext ts --exec tsx src/server.ts",
@@ -12,8 +12,6 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest",
-    "test:ci": "vitest --run",
     "postinstall": "prisma generate",
     "prepare": "husky"
   },

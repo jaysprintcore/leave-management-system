@@ -18,16 +18,16 @@ export class UserService {
     const { email, password } = loginInputObj;
     const user = await this.userRepository.findUserByEmail(email);
 
-    if (!user) {
+    if (!user || !user.isActive) {
       return unifiedResponse(false, ERROR.USER_NOT_FOUND);
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password || '');
+    const isPasswordValid = await bcrypt.compare(password, user.passwordHash || '');
     if (!isPasswordValid) {
       return unifiedResponse(false, 'Invalid credentials');
     }
 
-    const token = generateToken(user.id, user.role?.name || 'user');
+    const token = generateToken(user.id, user.role);
     return unifiedResponse(true, SUCCESS.LOGIN_SUCCESSFUL, { token });
   }
 
@@ -42,11 +42,11 @@ export class UserService {
     const hashedPassword = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
     const newUser = await this.userRepository.createUser({
       email,
-      password: hashedPassword,
-      firstName,
+      passwordHash: hashedPassword,
+      fullName: firstName,
     });
 
-    const token = generateToken(newUser.id, newUser.role?.name || 'user');
+    const token = generateToken(newUser.id, newUser.role);
     return unifiedResponse(true, SUCCESS.REGISTRATION_SUCCESSFUL, { token });
   }
 
