@@ -73,7 +73,6 @@ export default function AdminUsersPage() {
     formState: { errors },
   } = useForm<CreateEmployeeInput>({
     resolver: yupResolver(createEmployeeSchema),
-    defaultValues: { totalDays: 12 },
   });
   const {
     register: registerSettings,
@@ -93,7 +92,7 @@ export default function AdminUsersPage() {
 
   const onSubmit: SubmitHandler<CreateEmployeeInput> = (values) => {
     createMutation.mutate(values, {
-      onSuccess: () => reset({ totalDays: 12 }),
+      onSuccess: () => reset(),
     });
   };
 
@@ -111,19 +110,19 @@ export default function AdminUsersPage() {
           Employee accounts
         </h1>
         <p className="mt-2 text-sm text-slate-600">
-          New accounts are created as employees with an initial quota for the
-          current year. Deletion is a soft delete; historical records remain.
+          New accounts receive the configured quota for the current year.
+          Deletion is a soft delete; historical records remain.
         </p>
       </header>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
         <h2 className="text-lg font-semibold text-slate-950">
-          Default quota for new registrations
+          Default quota for new accounts
         </h2>
         <p className="mt-2 text-sm text-slate-600">
-          This annual quota is assigned to users who register themselves. It
-          affects new registrations only; existing employee balances are not
-          changed.
+          This annual quota is assigned to newly created employee accounts,
+          whether created here or through registration. Existing balances are
+          not changed.
         </p>
         {leaveSettingsQuery.isLoading ? (
           <p className="mt-4 text-sm text-slate-600" role="status">
@@ -180,7 +179,7 @@ export default function AdminUsersPage() {
             )}
             {updateLeaveSettingsMutation.isSuccess && (
               <p className="text-sm text-emerald-700" role="status">
-                Default quota updated for new registrations.
+                Default quota updated for new accounts.
               </p>
             )}
           </form>
@@ -256,29 +255,6 @@ export default function AdminUsersPage() {
             {errors.password && (
               <p className="mt-1 text-sm text-red-600">
                 {errors.password.message}
-              </p>
-            )}
-          </div>
-          <div>
-            <label
-              className="mb-1.5 block text-sm font-medium text-slate-700"
-              htmlFor="totalDays"
-            >
-              Initial yearly quota
-            </label>
-            <input
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
-              id="totalDays"
-              max="366"
-              min="0"
-              step="0.5"
-              type="number"
-              {...register('totalDays', { valueAsNumber: true })}
-              aria-invalid={Boolean(errors.totalDays)}
-            />
-            {errors.totalDays && (
-              <p className="mt-1 text-sm text-red-600">
-                {errors.totalDays.message}
               </p>
             )}
           </div>

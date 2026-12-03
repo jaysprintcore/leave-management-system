@@ -12,7 +12,6 @@ export interface CreateEmployeeInput {
   fullName: string;
   email: string;
   password: string;
-  totalDays: number;
 }
 
 export interface CreateEmployeeResponse {

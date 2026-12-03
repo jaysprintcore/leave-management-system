@@ -38,9 +38,9 @@ protected operations.
 
 The admin workspace uses `GET/POST /users/admin/users` and `DELETE /users/:id`
 to create employees and soft-delete employee accounts. Admins can read and
-update the default registration quota with `GET/PUT /users/admin/leave-settings`.
-Self-registered users receive that quota in a current-year balance; changes
-apply to future registrations only. Employees can submit and cancel pending
+update the default account quota with `GET/PUT /users/admin/leave-settings`.
+Admin-created and self-registered employees receive that quota in a current-year
+balance; changes apply to future accounts only. Employees can submit and cancel pending
 requests through `/leaves`; cancellation is available only before an
 administrator decides the request, and the cancelled request remains in
 history. Administrators can approve or reject pending requests.
