@@ -29,6 +29,7 @@ export class UserRepository {
         id: true,
         fullName: true,
         email: true,
+        role: true,
       },
     });
   }
