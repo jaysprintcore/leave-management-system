@@ -10,6 +10,7 @@ import {
   createEmployeeSchema,
   loginSchema,
   registerSchema,
+  updateLeaveSettingsSchema,
   userIdParamSchema,
 } from '../schemas/user.schema';
 import { UserService } from '../services/user.service';
@@ -29,6 +30,19 @@ router.post('/login', authRateLimiter, validateRequest(loginSchema), userControl
 
 router.get('/profile', auth, userController.getProfile);
 router.get('/admin/users', auth, checkUserRole(['ADMIN']), userController.listEmployees);
+router.get(
+  '/admin/leave-settings',
+  auth,
+  checkUserRole(['ADMIN']),
+  userController.getLeaveSettings,
+);
+router.put(
+  '/admin/leave-settings',
+  auth,
+  checkUserRole(['ADMIN']),
+  validateRequest(updateLeaveSettingsSchema),
+  userController.updateLeaveSettings,
+);
 router.post(
   '/admin/users',
   auth,

@@ -15,3 +15,7 @@ export interface CreateEmployeeInputTypes {
   password: string;
   totalDays: number;
 }
+
+export interface UpdateLeaveSettingsInputTypes {
+  defaultAnnualQuota: number;
+}

@@ -3,7 +3,12 @@ import { unifiedResponse } from 'uni-response';
 
 import { ERROR } from '../../../constants/messages';
 import { UserService } from '../services/user.service';
-import { CreateEmployeeInputTypes, LoginInputTypes, RegisterInputTypes } from '../types/user.types';
+import {
+  CreateEmployeeInputTypes,
+  LoginInputTypes,
+  RegisterInputTypes,
+  UpdateLeaveSettingsInputTypes,
+} from '../types/user.types';
 export class UserController {
   private userService: UserService;
 
@@ -51,6 +56,37 @@ export class UserController {
   listEmployees = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const result = await this.userService.listEmployees();
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getLeaveSettings = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = await this.userService.getLeaveSettings();
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  updateLeaveSettings = async (
+    req: Request<{}, {}, UpdateLeaveSettingsInputTypes>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const actorId = req.userId;
+      if (!actorId) {
+        res.status(401).json(unifiedResponse(false, ERROR.UNAUTHORIZED));
+        return;
+      }
+
+      const result = await this.userService.updateLeaveSettings(
+        req.body.defaultAnnualQuota,
+        actorId,
+      );
       res.status(200).json(result);
     } catch (error) {
       next(error);

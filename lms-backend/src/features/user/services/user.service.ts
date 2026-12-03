@@ -41,11 +41,10 @@ export class UserService {
     }
 
     const hashedPassword = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
-    const newUser = await this.userRepository.createUser({
-      email,
-      passwordHash: hashedPassword,
-      fullName: firstName,
-    });
+    const newUser = await this.userRepository.createRegisteredUserWithDefaultBalance(
+      { email, passwordHash: hashedPassword, fullName: firstName },
+      new Date().getUTCFullYear(),
+    );
 
     const token = generateToken(newUser.id, newUser.role);
     return unifiedResponse(true, SUCCESS.REGISTRATION_SUCCESSFUL, { token });
@@ -62,6 +61,16 @@ export class UserService {
   async listEmployees() {
     const employees = await this.userRepository.listEmployees();
     return unifiedResponse(true, 'Employees found', employees);
+  }
+
+  async getLeaveSettings() {
+    const settings = await this.userRepository.getLeaveSettings();
+    return unifiedResponse(true, 'Leave settings found', settings);
+  }
+
+  async updateLeaveSettings(defaultAnnualQuota: number, actorId: string) {
+    const settings = await this.userRepository.updateLeaveSettings(defaultAnnualQuota, actorId);
+    return unifiedResponse(true, 'Default registration quota updated', settings);
   }
 
   async createEmployee(input: CreateEmployeeInputTypes, actorId: string) {
@@ -98,6 +107,6 @@ export class UserService {
       throw new HttpError(404, 'Employee not found');
     }
 
-    return unifiedResponse(true, 'Employee deactivated', employee);
+    return unifiedResponse(true, 'Employee soft-deleted', employee);
   }
 }

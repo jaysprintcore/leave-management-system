@@ -35,13 +35,126 @@ export class UserRepository {
     });
   }
 
-  async createUser(data: { email: string; passwordHash: string; fullName: string }) {
-    return this.prisma.user.create({
-      data,
-      select: {
-        id: true,
-        role: true,
-      },
+  async createRegisteredUserWithDefaultBalance(
+    data: { email: string; passwordHash: string; fullName: string },
+    year: number,
+  ) {
+    return this.prisma.$transaction(async tx => {
+      const existingUser = await tx.user.findFirst({
+        where: {
+          email: { equals: data.email, mode: 'insensitive' },
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+
+      if (existingUser) {
+        throw new HttpError(409, 'An active user already uses this email address');
+      }
+
+      const policy = await tx.leavePolicy.findFirst({
+        where: { id: 1, deletedAt: null },
+        select: { defaultAnnualQuota: true },
+      });
+      if (!policy) {
+        throw new HttpError(500, 'Default leave settings are not initialized');
+      }
+
+      const user = await tx.user.create({
+        data: {
+          email: data.email,
+          passwordHash: data.passwordHash,
+          fullName: data.fullName,
+          role: 'USER',
+        },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: user.id,
+          entityType: 'USER',
+          entityId: user.id,
+          action: 'USER_REGISTERED',
+          newValue: {
+            fullName: user.fullName,
+            email: user.email,
+            role: user.role,
+          },
+        },
+      });
+
+      await this.createInitialBalance(
+        tx,
+        user.id,
+        user.id,
+        year,
+        policy.defaultAnnualQuota.toNumber(),
+      );
+
+      return { id: user.id, role: user.role };
+    });
+  }
+
+  async getLeaveSettings() {
+    const policy = await this.prisma.leavePolicy.findFirst({
+      where: { id: 1, deletedAt: null },
+      select: { defaultAnnualQuota: true },
+    });
+    if (!policy) {
+      throw new HttpError(500, 'Default leave settings are not initialized');
+    }
+
+    return { defaultAnnualQuota: policy.defaultAnnualQuota.toNumber() };
+  }
+
+  async updateLeaveSettings(defaultAnnualQuota: number, actorId: string) {
+    return this.prisma.$transaction(async tx => {
+      const admin = await tx.user.findFirst({
+        where: {
+          id: actorId,
+          role: 'ADMIN',
+          isActive: true,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!admin) {
+        throw new HttpError(403, 'Administrator access is required');
+      }
+
+      const policy = await tx.leavePolicy.findFirst({
+        where: { id: 1, deletedAt: null },
+        select: { defaultAnnualQuota: true },
+      });
+      if (!policy) {
+        throw new HttpError(500, 'Default leave settings are not initialized');
+      }
+
+      const updatedPolicy = await tx.leavePolicy.update({
+        where: { id: 1 },
+        data: { defaultAnnualQuota },
+        select: { defaultAnnualQuota: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          entityType: 'LEAVE_POLICY',
+          entityId: '1',
+          action: 'DEFAULT_QUOTA_UPDATED',
+          oldValue: { defaultAnnualQuota: policy.defaultAnnualQuota.toNumber() },
+          newValue: {
+            defaultAnnualQuota: updatedPolicy.defaultAnnualQuota.toNumber(),
+          },
+        },
+      });
+
+      return { defaultAnnualQuota: updatedPolicy.defaultAnnualQuota.toNumber() };
     });
   }
 
@@ -111,45 +224,6 @@ export class UserRepository {
         },
       });
 
-      await tx.leaveQuota.create({
-        data: {
-          userId: user.id,
-          year,
-          totalDays: data.totalDays,
-        },
-      });
-
-      const balance = await tx.leaveBalance.create({
-        data: {
-          userId: user.id,
-          year,
-          quota: data.totalDays,
-          openingBalance: 0,
-          used: 0,
-          pending: 0,
-          closingBalance: data.totalDays,
-        },
-        select: {
-          id: true,
-          year: true,
-          quota: true,
-          openingBalance: true,
-          used: true,
-          pending: true,
-          closingBalance: true,
-        },
-      });
-
-      await tx.leaveBalanceTransaction.create({
-        data: {
-          balanceId: balance.id,
-          actorId,
-          type: 'QUOTA_ADJUSTED',
-          quotaChange: data.totalDays,
-          closingBalanceChange: data.totalDays,
-        },
-      });
-
       await tx.auditLog.create({
         data: {
           actorId,
@@ -164,25 +238,72 @@ export class UserRepository {
         },
       });
 
-      await tx.auditLog.create({
-        data: {
-          actorId,
-          entityType: 'LEAVE_BALANCE',
-          entityId: balance.id,
-          action: 'BALANCE_INITIALIZED',
-          newValue: {
-            year,
-            quota: data.totalDays,
-            openingBalance: 0,
-            used: 0,
-            pending: 0,
-            closingBalance: data.totalDays,
-          } satisfies Prisma.InputJsonObject,
-        },
-      });
+      const balance = await this.createInitialBalance(tx, user.id, actorId, year, data.totalDays);
 
       return { user, balance };
     });
+  }
+
+  private async createInitialBalance(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    actorId: string,
+    year: number,
+    totalDays: number,
+  ) {
+    await tx.leaveQuota.create({
+      data: { userId, year, totalDays },
+    });
+
+    const balance = await tx.leaveBalance.create({
+      data: {
+        userId,
+        year,
+        quota: totalDays,
+        openingBalance: 0,
+        used: 0,
+        pending: 0,
+        closingBalance: totalDays,
+      },
+      select: {
+        id: true,
+        year: true,
+        quota: true,
+        openingBalance: true,
+        used: true,
+        pending: true,
+        closingBalance: true,
+      },
+    });
+
+    await tx.leaveBalanceTransaction.create({
+      data: {
+        balanceId: balance.id,
+        actorId,
+        type: 'QUOTA_ADJUSTED',
+        quotaChange: totalDays,
+        closingBalanceChange: totalDays,
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        entityType: 'LEAVE_BALANCE',
+        entityId: balance.id,
+        action: 'BALANCE_INITIALIZED',
+        newValue: {
+          year,
+          quota: totalDays,
+          openingBalance: 0,
+          used: 0,
+          pending: 0,
+          closingBalance: totalDays,
+        } satisfies Prisma.InputJsonObject,
+      },
+    });
+
+    return balance;
   }
 
   async softDeleteEmployee(userId: string, actorId: string) {

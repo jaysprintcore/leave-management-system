@@ -57,6 +57,17 @@ model User {
   @@map("users")
 }
 
+model LeavePolicy {
+  id                 Int       @id @default(1)
+  defaultAnnualQuota Decimal   @default(12) @map("default_annual_quota") @db.Decimal(7, 2)
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  deletedAt          DateTime? @map("deleted_at")
+
+  @@index([deletedAt])
+  @@map("leave_policies")
+}
+
 model LeaveQuota {
   id        String    @id @default(uuid())
   userId    String    @map("user_id")

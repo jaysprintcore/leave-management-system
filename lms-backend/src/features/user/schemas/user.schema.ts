@@ -54,6 +54,10 @@ export const createEmployeeSchema = z.object({
   totalDays: z.number().min(0).max(366),
 });
 
+export const updateLeaveSettingsSchema = z.object({
+  defaultAnnualQuota: z.number().min(0).max(366),
+});
+
 export const userIdParamSchema = z.object({
   id: z.uuid(),
 });
