@@ -1,17 +1,25 @@
-import { type LoginBody } from '../types/auth';
-import { login } from '../services/auth-service';
-import { type MutationHandler } from '@/lib/react-query';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-export const useLoginMutation: MutationHandler<boolean, LoginBody> = (
-  options
-) => {
+import { type MutationHandler } from '@/lib/react-query';
+import { useAuthStore } from '@/store/auth-store';
+
+import { login } from '../services/auth-service';
+import { type AuthTokenResponse, type LoginCredentials } from '../types/auth';
+
+export const useLoginMutation: MutationHandler<
+  AuthTokenResponse,
+  LoginCredentials
+> = (options) => {
+  const queryClient = useQueryClient();
+
   return useMutation({
-    mutationKey: ['login'],
-    mutationFn: async (body) => {
-      const res = await login(body);
-      return res;
-    },
     ...options,
+    mutationKey: ['auth', 'login'],
+    mutationFn: login,
+    onSuccess: async (tokens, variables, context) => {
+      queryClient.removeQueries();
+      useAuthStore.getState().setAccessToken(tokens.token);
+      await options?.onSuccess?.(tokens, variables, context);
+    },
   });
 };

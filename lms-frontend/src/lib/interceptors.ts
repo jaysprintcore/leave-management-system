@@ -3,19 +3,18 @@ import {
   type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from 'axios';
-import { getItem } from './local-storage';
 
-export interface ConsoleError {
-  status: number;
-  data: unknown;
-}
+import { useAuthStore } from '@/store/auth-store';
+import { ApiError, type ApiResponse } from '@/types/api';
 
 export const requestInterceptor = (
   config: InternalAxiosRequestConfig
 ): InternalAxiosRequestConfig => {
-  const token = getItem<string>('token');
+  const token = useAuthStore.getState().accessToken;
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`);
+  } else {
+    config.headers.delete('Authorization');
   }
   return config;
 };
@@ -24,21 +23,43 @@ export const successInterceptor = (response: AxiosResponse): AxiosResponse => {
   return response;
 };
 
-export const errorInterceptor = async (error: AxiosError): Promise<void> => {
-  if (error.response?.status === 401) {
-    await Promise.reject(error);
-  } else {
-    if (error.response) {
-      const errorMessage: ConsoleError = {
-        status: error.response.status,
-        data: error.response.data,
-      };
-      console.error(errorMessage);
-    } else if (error.request) {
-      console.error(error.request);
-    } else {
-      console.error('Error', error.message);
-    }
-    await Promise.reject(error);
+function getValidationMessages(error: unknown): string | undefined {
+  if (!Array.isArray(error)) {
+    return undefined;
   }
+
+  const messages = error.flatMap((issue: unknown) => {
+    if (
+      typeof issue === 'object' &&
+      issue !== null &&
+      'message' in issue &&
+      typeof issue.message === 'string'
+    ) {
+      return [issue.message];
+    }
+
+    return [];
+  });
+
+  return messages.length ? messages.join(' ') : undefined;
+}
+
+export const errorInterceptor = (
+  error: AxiosError<ApiResponse<unknown>>
+): Promise<never> => {
+  const status = error.response?.status;
+  const response = error.response?.data;
+
+  if (status === 401) {
+    useAuthStore.getState().clearSession();
+  }
+
+  const message =
+    getValidationMessages(response?.error) ??
+    response?.message ??
+    (error.request
+      ? 'Unable to reach the LMS server. Check your connection.'
+      : error.message);
+
+  return Promise.reject(new ApiError(message, status, response?.error));
 };

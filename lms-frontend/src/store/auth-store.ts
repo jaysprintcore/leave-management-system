@@ -1,20 +1,30 @@
 import { create } from 'zustand';
-import { logger } from './logger';
+import { createJSONStorage, persist } from 'zustand/middleware';
 
-type AuthState = {
-  isAuthenticated: boolean;
-  setIsAuthenticated: (isAuthenticated: boolean) => void;
-};
+import { type AuthUser } from '@/features/login/types/auth';
 
-const useAuthStore = create<AuthState>()(
-  logger<AuthState>(
+interface AuthState {
+  accessToken: string | null;
+  user: AuthUser | null;
+  setAccessToken: (accessToken: string) => void;
+  setUser: (user: AuthUser | null) => void;
+  clearSession: () => void;
+}
+
+export const useAuthStore = create<AuthState>()(
+  persist(
     (set) => ({
-      isAuthenticated: true,
-      setIsAuthenticated: (isAuthenticated) => {
-        set({ isAuthenticated });
-      },
+      accessToken: null,
+      user: null,
+      setAccessToken: (accessToken) => set({ accessToken, user: null }),
+      setUser: (user) => set({ user }),
+      clearSession: () => set({ accessToken: null, user: null }),
     }),
-    'authStore'
+    {
+      name: 'lms-auth-session',
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: (state) => ({ accessToken: state.accessToken }),
+    }
   )
 );
 

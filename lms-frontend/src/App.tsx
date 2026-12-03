@@ -1,20 +1,24 @@
-import { ToastContainer } from 'react-toastify';
-import Header from '@/components/ui/header';
-import Router from './routes';
-import { AppProvider } from './provider';
-import 'react-toastify/dist/ReactToastify.css';
-import './App.css';
+import { ConfigProvider } from 'antd';
+import { RouterProvider } from 'react-router-dom';
 
-function App() {
+import { router } from '@/routes';
+
+import { AppProvider } from './provider';
+
+export default function App() {
   return (
-    <AppProvider>
-      <div className="App h-screen">
-        <Header />
-        <Router />
-      </div>
-      <ToastContainer />
-    </AppProvider>
+    <ConfigProvider
+      theme={{
+        token: {
+          colorPrimary: '#0f766e',
+          borderRadius: 10,
+          fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+        },
+      }}
+    >
+      <AppProvider>
+        <RouterProvider router={router} />
+      </AppProvider>
+    </ConfigProvider>
   );
 }
-
-export default App;

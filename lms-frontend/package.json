@@ -1,5 +1,5 @@
 {
-  "name": "react-query-zustand-vite-boilerplate",
+  "name": "lms-frontend",
   "version": "1.2.0",
   "scripts": {
     "dev": "vite",
