@@ -14,9 +14,8 @@ export default function FeatureComingSoonPage({
       </p>
       <h1 className="mt-2 text-2xl font-semibold text-slate-950">{feature}</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-        This section is not connected yet because the backend currently provides
-        authentication and profile APIs only. No sample leave or balance data is
-        being shown.
+        This section is not connected yet because a holiday-management API has
+        not been added. No sample holiday data is being shown.
       </p>
       <Link
         className="mt-6 inline-flex rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"

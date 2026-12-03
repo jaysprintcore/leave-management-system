@@ -73,8 +73,8 @@ export default function AppLayout() {
           </nav>
           <p className="px-3 pt-4 text-xs leading-5 text-slate-500">
             {isAdmin
-              ? 'Admin actions will be enabled as backend APIs become available.'
-              : 'Leave workflows will be enabled as backend APIs become available.'}
+              ? 'Manage employees and review leave requests.'
+              : 'Submit and track your leave requests.'}
           </p>
         </aside>
         <main className="min-w-0 flex-1">

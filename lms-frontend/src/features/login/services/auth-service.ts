@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
-import { ApiError, type ApiResponse } from '@/types/api';
+import { requireApiData } from '@/lib/api-response';
+import { type ApiResponse } from '@/types/api';
 import { useAuthStore } from '@/store/auth-store';
 
 import {
@@ -9,14 +10,6 @@ import {
   type RegisterCredentials,
 } from '../types/auth';
 
-function requireData<T>(response: ApiResponse<T>, fallbackMessage: string): T {
-  if (!response.success || response.data == null) {
-    throw new ApiError(response.message || fallbackMessage);
-  }
-
-  return response.data;
-}
-
 export async function login(
   credentials: LoginCredentials
 ): Promise<AuthTokenResponse> {
@@ -24,7 +17,7 @@ export async function login(
     '/users/login',
     credentials
   );
-  return requireData(response, 'Unable to sign in.');
+  return requireApiData(response, 'Unable to sign in.');
 }
 
 export async function register(
@@ -32,15 +25,19 @@ export async function register(
 ): Promise<AuthTokenResponse> {
   const { data: response } = await api.post<ApiResponse<AuthTokenResponse>>(
     '/users/register',
-    credentials
+    {
+      email: credentials.email,
+      firstName: credentials.firstName,
+      password: credentials.password,
+    }
   );
-  return requireData(response, 'Unable to create your account.');
+  return requireApiData(response, 'Unable to create your account.');
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
   const { data: response } =
     await api.get<ApiResponse<AuthUser>>('/users/profile');
-  const user = requireData(response, 'Unable to load your profile.');
+  const user = requireApiData(response, 'Unable to load your profile.');
   useAuthStore.getState().setUser(user);
   return user;
 }

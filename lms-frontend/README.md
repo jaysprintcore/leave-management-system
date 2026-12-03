@@ -36,6 +36,12 @@ administrators are routed to `/admin` and employees to the employee dashboard.
 The UI role check is for navigation only; the backend must authorize all
 protected operations.
 
-Admin user creation/deactivation and leave approvals, along with leave
-requests, balances, and holidays, are shown as unavailable until their backend
-APIs are implemented. The UI does not display fabricated leave data.
+The admin workspace uses `GET/POST /users/admin/users` and
+`DELETE /users/:id` to create and deactivate employees. Employees can submit and
+cancel pending requests through `/leaves`; administrators can approve or reject
+pending requests. `GET /leaves/balance?year=YYYY` returns the signed-in user's
+balance.
+
+Holiday management, quota changes after employee creation, and yearly rollover
+are not implemented yet. Leave-day calculations use active holiday rows already
+stored in the database.

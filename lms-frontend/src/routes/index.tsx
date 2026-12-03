@@ -3,9 +3,14 @@ import { createBrowserRouter } from 'react-router-dom';
 import LoginPage from '@/features/login/pages/login';
 import RegisterPage from '@/features/login/pages/register';
 import AppLayout from '@/layouts/app-layout';
+import AdminApprovalsPage from '@/pages/admin-approvals';
 import AdminDashboardPage from '@/pages/admin-dashboard';
+import AdminUsersPage from '@/pages/admin-users';
+import ApplyLeavePage from '@/pages/apply-leave';
+import BalancePage from '@/pages/balance';
 import DashboardPage from '@/pages/dashboard';
 import FeatureComingSoonPage from '@/pages/feature-coming-soon';
+import MyLeavePage from '@/pages/my-leave';
 
 import AdminRoute from './admin-route';
 import PrivateRoute from './private-route';
@@ -32,25 +37,25 @@ export const router = createBrowserRouter([
               { path: '/admin', element: <AdminDashboardPage /> },
               {
                 path: '/admin/users',
-                element: <FeatureComingSoonPage feature="Manage employees" />,
+                element: <AdminUsersPage />,
               },
               {
                 path: '/admin/approvals',
-                element: <FeatureComingSoonPage feature="Leave approvals" />,
+                element: <AdminApprovalsPage />,
               },
             ],
           },
           {
             path: '/leave-requests',
-            element: <FeatureComingSoonPage feature="Leave requests" />,
+            element: <MyLeavePage />,
           },
           {
             path: '/leave-requests/new',
-            element: <FeatureComingSoonPage feature="Apply for leave" />,
+            element: <ApplyLeavePage />,
           },
           {
             path: '/balances',
-            element: <FeatureComingSoonPage feature="Leave balances" />,
+            element: <BalancePage />,
           },
           {
             path: '/holidays',

@@ -39,8 +39,8 @@ export default function AdminDashboardPage() {
         <div className="mb-4">
           <h2 className="text-lg font-semibold text-slate-950">Admin tools</h2>
           <p className="mt-1 text-sm text-slate-600">
-            The backend does not yet expose user-management or leave-approval
-            endpoints, so these actions are not enabled yet.
+            Create employee accounts, deactivate users, and process pending
+            leave requests.
           </p>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
@@ -56,8 +56,8 @@ export default function AdminDashboardPage() {
               <p className="mt-2 min-h-12 text-sm leading-6 text-slate-600">
                 {action.description}
               </p>
-              <span className="mt-4 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
-                Backend API pending
+              <span className="mt-4 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
+                Available
               </span>
             </Link>
           ))}

@@ -7,16 +7,25 @@ const workflowCards = [
     title: 'Leave requests',
     description: 'View and track your leave applications.',
     to: '/leave-requests',
+    available: true,
+  },
+  {
+    title: 'Apply for leave',
+    description: 'Submit a leave request for approval.',
+    to: '/leave-requests/new',
+    available: true,
   },
   {
     title: 'Leave balance',
     description: 'Check your annual entitlement and available days.',
     to: '/balances',
+    available: true,
   },
   {
     title: 'Holiday calendar',
     description: 'See holidays used in working-day calculations.',
     to: '/holidays',
+    available: false,
   },
 ];
 
@@ -37,9 +46,8 @@ export default function DashboardPage() {
             : `Welcome${user ? `, ${user.fullName}` : ''}`}
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">
-          Your leave-management workspace. Authentication and your profile are
-          connected to the backend; leave workflows will appear here when their
-          APIs are available.
+          Submit leave, check your yearly balance, and follow request decisions
+          from your employee workspace.
         </p>
         {user && (
           <p className="mt-5 text-sm text-slate-300">
@@ -61,8 +69,7 @@ export default function DashboardPage() {
         <div className="mb-4">
           <h2 className="text-lg font-semibold text-slate-950">Your leave</h2>
           <p className="mt-1 text-sm text-slate-600">
-            These sections are ready to connect once the matching API endpoints
-            are implemented.
+            Your requests and balance are connected to the leave API.
           </p>
         </div>
         <div className="grid gap-4 md:grid-cols-3">
@@ -78,8 +85,14 @@ export default function DashboardPage() {
               <p className="mt-2 min-h-12 text-sm leading-6 text-slate-600">
                 {card.description}
               </p>
-              <span className="mt-4 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
-                Backend API pending
+              <span
+                className={`mt-4 inline-flex rounded-full px-3 py-1 text-xs font-medium ${
+                  card.available
+                    ? 'bg-emerald-50 text-emerald-800'
+                    : 'bg-amber-50 text-amber-800'
+                }`}
+              >
+                {card.available ? 'Available' : 'Backend API pending'}
               </span>
             </Link>
           ))}

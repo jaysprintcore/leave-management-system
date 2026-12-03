@@ -1,0 +1,111 @@
+import { Button } from 'antd';
+
+import { useCancelLeaveMutation } from '@/features/leave/hooks/use-leave-mutations';
+import { useLeaveRequestsQuery } from '@/features/leave/hooks/use-leave-queries';
+import { type LeaveRequest } from '@/features/leave/types/leave';
+
+function displayDate(value: string): string {
+  return value.slice(0, 10);
+}
+
+function statusStyle(status: LeaveRequest['status']): string {
+  if (status === 'APPROVED') return 'bg-emerald-50 text-emerald-800';
+  if (status === 'REJECTED') return 'bg-red-50 text-red-800';
+  if (status === 'CANCELLED') return 'bg-slate-100 text-slate-600';
+  return 'bg-amber-50 text-amber-800';
+}
+
+export default function MyLeavePage() {
+  const requestsQuery = useLeaveRequestsQuery();
+  const cancelMutation = useCancelLeaveMutation();
+
+  return (
+    <section className="space-y-5">
+      <header>
+        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-teal-700">
+          Employee workspace
+        </p>
+        <h1 className="mt-2 text-3xl font-semibold text-slate-950">
+          My leave requests
+        </h1>
+        <p className="mt-2 text-sm text-slate-600">
+          You can cancel a request only while it is pending.
+        </p>
+      </header>
+
+      {requestsQuery.isLoading ? (
+        <p
+          className="rounded-xl bg-white p-6 text-sm text-slate-600"
+          role="status"
+        >
+          Loading your requests…
+        </p>
+      ) : requestsQuery.isError ? (
+        <p
+          className="rounded-xl bg-white p-6 text-sm text-red-700"
+          role="alert"
+        >
+          {requestsQuery.error.message}
+        </p>
+      ) : !requestsQuery.data || requestsQuery.data.length === 0 ? (
+        <p className="rounded-xl bg-white p-6 text-sm text-slate-600">
+          You have not submitted any leave requests.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {requestsQuery.data.map((request) => (
+            <article
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+              key={request.id}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="font-semibold text-slate-950">
+                    {displayDate(request.startDate)} –{' '}
+                    {displayDate(request.endDate)}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {request.days} working day{request.days === 1 ? '' : 's'}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyle(request.status)}`}
+                >
+                  {request.status}
+                </span>
+              </div>
+              <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                {request.reason}
+              </p>
+              {request.rejectionReason && (
+                <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                  Rejection reason: {request.rejectionReason}
+                </p>
+              )}
+              {request.status === 'PENDING' && (
+                <div className="mt-4">
+                  <Button
+                    danger
+                    loading={
+                      cancelMutation.isPending &&
+                      cancelMutation.variables === request.id
+                    }
+                    onClick={() => cancelMutation.mutate(request.id)}
+                    size="small"
+                  >
+                    Cancel request
+                  </Button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+      {cancelMutation.isError && (
+        <p className="text-sm text-red-700" role="alert">
+          {cancelMutation.error.message}
+        </p>
+      )}
+    </section>
+  );
+}
