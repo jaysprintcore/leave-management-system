@@ -5,8 +5,10 @@ import { type ApiResponse } from '@/types/api';
 import {
   type CreateEmployeeInput,
   type CreateEmployeeResponse,
-  type DeactivatedEmployee,
   type Employee,
+  type LeaveSettings,
+  type SoftDeletedEmployee,
+  type UpdateLeaveSettingsInput,
 } from '../types/admin';
 
 export async function getEmployees(): Promise<Employee[]> {
@@ -24,11 +26,26 @@ export async function createEmployee(
   return requireApiData(response, 'Unable to create employee.');
 }
 
-export async function deactivateEmployee(
-  id: string
-): Promise<DeactivatedEmployee> {
-  const { data: response } = await api.delete<ApiResponse<DeactivatedEmployee>>(
+export async function getLeaveSettings(): Promise<LeaveSettings> {
+  const { data: response } = await api.get<ApiResponse<LeaveSettings>>(
+    '/users/admin/leave-settings'
+  );
+  return requireApiData(response, 'Unable to load leave settings.');
+}
+
+export async function updateLeaveSettings(
+  input: UpdateLeaveSettingsInput
+): Promise<LeaveSettings> {
+  const { data: response } = await api.put<ApiResponse<LeaveSettings>>(
+    '/users/admin/leave-settings',
+    input
+  );
+  return requireApiData(response, 'Unable to update leave settings.');
+}
+
+export async function deleteEmployee(id: string): Promise<SoftDeletedEmployee> {
+  const { data: response } = await api.delete<ApiResponse<SoftDeletedEmployee>>(
     `/users/${id}`
   );
-  return requireApiData(response, 'Unable to deactivate employee.');
+  return requireApiData(response, 'Unable to delete employee.');
 }

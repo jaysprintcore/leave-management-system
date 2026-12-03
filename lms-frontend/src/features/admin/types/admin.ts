@@ -28,4 +28,10 @@ export interface CreateEmployeeResponse {
   };
 }
 
-export type DeactivatedEmployee = Pick<Employee, 'id' | 'fullName' | 'email'>;
+export interface LeaveSettings {
+  defaultAnnualQuota: number;
+}
+
+export type UpdateLeaveSettingsInput = LeaveSettings;
+
+export type SoftDeletedEmployee = Pick<Employee, 'id' | 'fullName' | 'email'>;

@@ -1,17 +1,24 @@
 import { yupResolver } from '@hookform/resolvers/yup';
 import { Button, Popconfirm } from 'antd';
+import { useEffect } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 
 import {
   useCreateEmployeeMutation,
-  useDeactivateEmployeeMutation,
+  useDeleteEmployeeMutation,
   useEmployeesQuery,
 } from '@/features/admin/hooks/use-employees';
 import {
+  useLeaveSettingsQuery,
+  useUpdateLeaveSettingsMutation,
+} from '@/features/admin/hooks/use-leave-settings';
+import {
   type CreateEmployeeInput,
   type Employee,
+  type LeaveSettings,
 } from '@/features/admin/types/admin';
 import { createEmployeeSchema } from '@/features/admin/validation/create-employee-schema';
+import { leaveSettingsSchema } from '@/features/admin/validation/leave-settings-schema';
 
 function formatCreatedAt(value: string): string {
   return new Date(value).toLocaleDateString();
@@ -19,12 +26,12 @@ function formatCreatedAt(value: string): string {
 
 function EmployeeRow({
   employee,
-  onDeactivate,
-  isDeactivating,
+  onDelete,
+  isDeleting,
 }: {
   employee: Employee;
-  onDeactivate: (id: string) => void;
-  isDeactivating: boolean;
+  onDelete: (id: string) => void;
+  isDeleting: boolean;
 }) {
   return (
     <tr className="border-t border-slate-100">
@@ -38,14 +45,14 @@ function EmployeeRow({
       <td className="px-4 py-3 text-right">
         <Popconfirm
           cancelText="Keep employee"
-          description="Their account will be deactivated. Historical records will be retained."
-          okButtonProps={{ danger: true, loading: isDeactivating }}
-          okText="Deactivate"
-          onConfirm={() => onDeactivate(employee.id)}
-          title={`Deactivate ${employee.fullName}?`}
+          description="Their account will be soft-deleted and they will no longer be able to sign in. Historical records will be retained."
+          okButtonProps={{ danger: true, loading: isDeleting }}
+          okText="Delete employee"
+          onConfirm={() => onDelete(employee.id)}
+          title={`Delete ${employee.fullName}?`}
         >
-          <Button danger loading={isDeactivating} size="small">
-            Deactivate
+          <Button danger loading={isDeleting} size="small">
+            Delete
           </Button>
         </Popconfirm>
       </td>
@@ -56,7 +63,9 @@ function EmployeeRow({
 export default function AdminUsersPage() {
   const employeesQuery = useEmployeesQuery();
   const createMutation = useCreateEmployeeMutation();
-  const deactivateMutation = useDeactivateEmployeeMutation();
+  const deleteMutation = useDeleteEmployeeMutation();
+  const leaveSettingsQuery = useLeaveSettingsQuery();
+  const updateLeaveSettingsMutation = useUpdateLeaveSettingsMutation();
   const {
     register,
     handleSubmit,
@@ -66,11 +75,30 @@ export default function AdminUsersPage() {
     resolver: yupResolver(createEmployeeSchema),
     defaultValues: { totalDays: 12 },
   });
+  const {
+    register: registerSettings,
+    handleSubmit: handleSettingsSubmit,
+    reset: resetSettings,
+    formState: { errors: settingsErrors },
+  } = useForm<LeaveSettings>({
+    resolver: yupResolver(leaveSettingsSchema),
+    defaultValues: { defaultAnnualQuota: 12 },
+  });
+
+  useEffect(() => {
+    if (leaveSettingsQuery.data) {
+      resetSettings(leaveSettingsQuery.data);
+    }
+  }, [leaveSettingsQuery.data, resetSettings]);
 
   const onSubmit: SubmitHandler<CreateEmployeeInput> = (values) => {
     createMutation.mutate(values, {
       onSuccess: () => reset({ totalDays: 12 }),
     });
+  };
+
+  const onSettingsSubmit: SubmitHandler<LeaveSettings> = (values) => {
+    updateLeaveSettingsMutation.mutate(values);
   };
 
   return (
@@ -84,9 +112,80 @@ export default function AdminUsersPage() {
         </h1>
         <p className="mt-2 text-sm text-slate-600">
           New accounts are created as employees with an initial quota for the
-          current year. Deactivation is soft-delete; historical records remain.
+          current year. Deletion is a soft delete; historical records remain.
         </p>
       </header>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+        <h2 className="text-lg font-semibold text-slate-950">
+          Default quota for new registrations
+        </h2>
+        <p className="mt-2 text-sm text-slate-600">
+          This annual quota is assigned to users who register themselves. It
+          affects new registrations only; existing employee balances are not
+          changed.
+        </p>
+        {leaveSettingsQuery.isLoading ? (
+          <p className="mt-4 text-sm text-slate-600" role="status">
+            Loading leave settings…
+          </p>
+        ) : leaveSettingsQuery.isError ? (
+          <p className="mt-4 text-sm text-red-700" role="alert">
+            {leaveSettingsQuery.error.message}
+          </p>
+        ) : (
+          <form
+            className="mt-5 flex flex-wrap items-end gap-4"
+            noValidate
+            onSubmit={(event) => {
+              void handleSettingsSubmit(onSettingsSubmit)(event);
+            }}
+          >
+            <div>
+              <label
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+                htmlFor="defaultAnnualQuota"
+              >
+                Annual quota (days)
+              </label>
+              <input
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
+                id="defaultAnnualQuota"
+                max="366"
+                min="0"
+                step="0.5"
+                type="number"
+                {...registerSettings('defaultAnnualQuota', {
+                  valueAsNumber: true,
+                })}
+                aria-invalid={Boolean(settingsErrors.defaultAnnualQuota)}
+              />
+              {settingsErrors.defaultAnnualQuota && (
+                <p className="mt-1 text-sm text-red-600">
+                  {settingsErrors.defaultAnnualQuota.message}
+                </p>
+              )}
+            </div>
+            <Button
+              htmlType="submit"
+              loading={updateLeaveSettingsMutation.isPending}
+              type="primary"
+            >
+              Save default quota
+            </Button>
+            {updateLeaveSettingsMutation.isError && (
+              <p className="text-sm text-red-700" role="alert">
+                {updateLeaveSettingsMutation.error.message}
+              </p>
+            )}
+            {updateLeaveSettingsMutation.isSuccess && (
+              <p className="text-sm text-emerald-700" role="status">
+                Default quota updated for new registrations.
+              </p>
+            )}
+          </form>
+        )}
+      </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
         <h2 className="text-lg font-semibold text-slate-950">
@@ -236,24 +335,24 @@ export default function AdminUsersPage() {
                 {employeesQuery.data.map((employee) => (
                   <EmployeeRow
                     employee={employee}
-                    isDeactivating={
-                      deactivateMutation.isPending &&
-                      deactivateMutation.variables === employee.id
+                    isDeleting={
+                      deleteMutation.isPending &&
+                      deleteMutation.variables === employee.id
                     }
                     key={employee.id}
-                    onDeactivate={(id) => deactivateMutation.mutate(id)}
+                    onDelete={(id) => deleteMutation.mutate(id)}
                   />
                 ))}
               </tbody>
             </table>
           </div>
         )}
-        {deactivateMutation.isError && (
+        {deleteMutation.isError && (
           <p
             className="border-t border-slate-100 px-5 py-3 text-sm text-red-700"
             role="alert"
           >
-            {deactivateMutation.error.message}
+            {deleteMutation.error.message}
           </p>
         )}
       </section>

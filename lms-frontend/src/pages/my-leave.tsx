@@ -1,4 +1,4 @@
-import { Button } from 'antd';
+import { Button, Popconfirm } from 'antd';
 
 import { useCancelLeaveMutation } from '@/features/leave/hooks/use-leave-mutations';
 import { useLeaveRequestsQuery } from '@/features/leave/hooks/use-leave-queries';
@@ -29,7 +29,8 @@ export default function MyLeavePage() {
           My leave requests
         </h1>
         <p className="mt-2 text-sm text-slate-600">
-          You can cancel a request only while it is pending.
+          You can cancel a request only while it is pending. Cancelled requests
+          remain in your history.
         </p>
       </header>
 
@@ -84,17 +85,30 @@ export default function MyLeavePage() {
               )}
               {request.status === 'PENDING' && (
                 <div className="mt-4">
-                  <Button
-                    danger
-                    loading={
-                      cancelMutation.isPending &&
-                      cancelMutation.variables === request.id
-                    }
-                    onClick={() => cancelMutation.mutate(request.id)}
-                    size="small"
+                  <Popconfirm
+                    cancelText="Keep request"
+                    description="You can cancel only before an administrator decides this request. The cancelled request will remain in your history."
+                    okButtonProps={{
+                      danger: true,
+                      loading:
+                        cancelMutation.isPending &&
+                        cancelMutation.variables === request.id,
+                    }}
+                    okText="Cancel request"
+                    onConfirm={() => cancelMutation.mutate(request.id)}
+                    title="Cancel this leave request?"
                   >
-                    Cancel request
-                  </Button>
+                    <Button
+                      danger
+                      loading={
+                        cancelMutation.isPending &&
+                        cancelMutation.variables === request.id
+                      }
+                      size="small"
+                    >
+                      Cancel request
+                    </Button>
+                  </Popconfirm>
                 </div>
               )}
             </article>

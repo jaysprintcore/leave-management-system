@@ -4,14 +4,14 @@ import { ApiError } from '@/types/api';
 
 import {
   createEmployee,
-  deactivateEmployee,
+  deleteEmployee,
   getEmployees,
 } from '../services/admin-service';
 import {
   type CreateEmployeeInput,
   type CreateEmployeeResponse,
-  type DeactivatedEmployee,
   type Employee,
+  type SoftDeletedEmployee,
 } from '../types/admin';
 
 export function useEmployeesQuery() {
@@ -32,11 +32,11 @@ export function useCreateEmployeeMutation() {
   });
 }
 
-export function useDeactivateEmployeeMutation() {
+export function useDeleteEmployeeMutation() {
   const queryClient = useQueryClient();
 
-  return useMutation<DeactivatedEmployee, ApiError, string>({
-    mutationFn: deactivateEmployee,
+  return useMutation<SoftDeletedEmployee, ApiError, string>({
+    mutationFn: deleteEmployee,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] });
     },

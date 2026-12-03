@@ -6,7 +6,7 @@ const adminActions = [
   {
     title: 'Manage employees',
     description:
-      'Create employee accounts and deactivate or remove existing accounts.',
+      'Create employee accounts, configure the default registration quota, and soft-delete employee accounts.',
     to: '/admin/users',
   },
   {
@@ -39,8 +39,8 @@ export default function AdminDashboardPage() {
         <div className="mb-4">
           <h2 className="text-lg font-semibold text-slate-950">Admin tools</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Create employee accounts, deactivate users, and process pending
-            leave requests.
+            Create employee accounts, set the default registration quota, and
+            process pending leave requests.
           </p>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
