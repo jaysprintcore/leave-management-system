@@ -48,7 +48,8 @@ The schema does not calculate workdays or prevent date-overlap races by itself. 
 
 ## Implemented API workflows
 
-- `POST /v1/users/admin/users` accepts `{ "fullName", "email", "password" }` and creates a `USER` employee, the current-year quota and balance from the configured default, an initial ledger entry, and audit records in one transaction. `GET /v1/users/admin/users` lists active employees.
+- `POST /v1/users/admin/users` accepts `{ "fullName", "email", "password" }` and creates a `USER` employee, the current-year quota and balance from the configured default, an initial ledger entry, and audit records in one transaction. `GET /v1/users/admin/users` lists all non-deleted employees and their active state.
+- `GET /v1/users/admin/users/:id` returns an employee and their current-year leave balance. `PATCH /v1/users/admin/users/:id/status` accepts `{ "isActive": boolean }` to activate or deactivate an account; deactivation revokes refresh tokens but does not soft-delete the account.
 - `GET /v1/users/admin/leave-settings` returns the default annual quota. Admins update it with `PUT /v1/users/admin/leave-settings` and `{ "defaultAnnualQuota": 12 }`; changes apply to future employee accounts only.
 - `POST /v1/users/register` creates a `USER` plus its current-year quota and balance using the configured default, with ledger and audit records, in one transaction. The initial setting is 12 days.
 - `DELETE /v1/users/:id` soft-deletes and deactivates an employee by setting `deleted_at` and `is_active`, revokes their refresh tokens, and audits the change; it never physically deletes records. Accounts with pending requests must be resolved first; administrators cannot delete themselves or another administrator through this endpoint.

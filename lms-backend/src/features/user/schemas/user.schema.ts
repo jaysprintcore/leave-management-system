@@ -57,6 +57,10 @@ export const updateLeaveSettingsSchema = z.object({
   defaultAnnualQuota: z.number().min(0).max(366),
 });
 
+export const updateEmployeeStatusSchema = z.object({
+  isActive: z.boolean(),
+});
+
 export const userIdParamSchema = z.object({
   id: z.uuid(),
 });

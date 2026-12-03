@@ -10,6 +10,7 @@ import {
   createEmployeeSchema,
   loginSchema,
   registerSchema,
+  updateEmployeeStatusSchema,
   updateLeaveSettingsSchema,
   userIdParamSchema,
 } from '../schemas/user.schema';
@@ -30,6 +31,21 @@ router.post('/login', authRateLimiter, validateRequest(loginSchema), userControl
 
 router.get('/profile', auth, userController.getProfile);
 router.get('/admin/users', auth, checkUserRole(['ADMIN']), userController.listEmployees);
+router.get(
+  '/admin/users/:id',
+  auth,
+  checkUserRole(['ADMIN']),
+  validateParams(userIdParamSchema),
+  userController.getEmployeeDetails,
+);
+router.patch(
+  '/admin/users/:id/status',
+  auth,
+  checkUserRole(['ADMIN']),
+  validateParams(userIdParamSchema),
+  validateRequest(updateEmployeeStatusSchema),
+  userController.updateEmployeeStatus,
+);
 router.get(
   '/admin/leave-settings',
   auth,

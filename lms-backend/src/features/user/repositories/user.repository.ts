@@ -160,15 +160,123 @@ export class UserRepository {
 
   async listEmployees() {
     return this.prisma.user.findMany({
-      where: { role: 'USER', isActive: true, deletedAt: null },
+      where: { role: 'USER', deletedAt: null },
       orderBy: { fullName: 'asc' },
       select: {
         id: true,
         fullName: true,
         email: true,
         role: true,
+        isActive: true,
         createdAt: true,
       },
+    });
+  }
+
+  async getEmployeeDetails(userId: string, year: number) {
+    const employee = await this.prisma.user.findFirst({
+      where: { id: userId, role: 'USER', deletedAt: null },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+      },
+    });
+
+    if (!employee) {
+      return null;
+    }
+
+    const balance = await this.prisma.leaveBalance.findFirst({
+      where: { userId, year, deletedAt: null },
+      select: {
+        year: true,
+        quota: true,
+        openingBalance: true,
+        used: true,
+        pending: true,
+        closingBalance: true,
+      },
+    });
+
+    return {
+      employee,
+      balance: balance
+        ? {
+            year: balance.year,
+            quota: balance.quota.toNumber(),
+            openingBalance: balance.openingBalance.toNumber(),
+            used: balance.used.toNumber(),
+            pending: balance.pending.toNumber(),
+            available: balance.closingBalance.toNumber(),
+          }
+        : null,
+    };
+  }
+
+  async updateEmployeeStatus(userId: string, actorId: string, isActive: boolean) {
+    return this.prisma.$transaction(async tx => {
+      const admin = await tx.user.findFirst({
+        where: {
+          id: actorId,
+          role: 'ADMIN',
+          isActive: true,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!admin) {
+        throw new HttpError(403, 'Administrator access is required');
+      }
+
+      await tx.$queryRaw`
+        SELECT "id" FROM "users"
+        WHERE "id" = ${userId} AND "deleted_at" IS NULL
+        FOR UPDATE
+      `;
+
+      const employee = await tx.user.findFirst({
+        where: { id: userId, role: 'USER', deletedAt: null },
+        select: { id: true, fullName: true, email: true, isActive: true },
+      });
+      if (!employee) {
+        return null;
+      }
+      if (employee.id === actorId) {
+        throw new HttpError(400, 'You cannot change your own account status');
+      }
+      if (employee.isActive === isActive) {
+        return employee;
+      }
+
+      const updatedEmployee = await tx.user.update({
+        where: { id: employee.id },
+        data: { isActive },
+        select: { id: true, fullName: true, email: true, isActive: true },
+      });
+
+      if (!isActive) {
+        await tx.refreshToken.updateMany({
+          where: { userId, revokedAt: null, deletedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          entityType: 'USER',
+          entityId: userId,
+          action: isActive ? 'USER_ACTIVATED' : 'USER_DEACTIVATED',
+          oldValue: { isActive: employee.isActive },
+          newValue: { isActive: updatedEmployee.isActive },
+        },
+      });
+
+      return updatedEmployee;
     });
   }
 
@@ -227,6 +335,7 @@ export class UserRepository {
           fullName: true,
           email: true,
           role: true,
+          isActive: true,
           createdAt: true,
         },
       });
@@ -344,10 +453,9 @@ export class UserRepository {
         where: {
           id: userId,
           role: 'USER',
-          isActive: true,
           deletedAt: null,
         },
-        select: { id: true, fullName: true, email: true },
+        select: { id: true, fullName: true, email: true, isActive: true },
       });
 
       if (!user) {
@@ -355,7 +463,7 @@ export class UserRepository {
       }
 
       if (user.id === actorId) {
-        throw new HttpError(400, 'You cannot deactivate your own account');
+        throw new HttpError(400, 'You cannot delete your own account');
       }
 
       const pendingRequest = await tx.leaveRequest.findFirst({
@@ -366,7 +474,7 @@ export class UserRepository {
       if (pendingRequest) {
         throw new HttpError(
           409,
-          'Resolve the employee pending leave requests before deactivating the account',
+          'Resolve the employee pending leave requests before deleting the account',
         );
       }
 
@@ -388,7 +496,7 @@ export class UserRepository {
           oldValue: {
             fullName: user.fullName,
             email: user.email,
-            isActive: true,
+            isActive: user.isActive,
           },
           newValue: {
             fullName: user.fullName,

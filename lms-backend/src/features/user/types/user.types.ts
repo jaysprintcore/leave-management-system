@@ -18,3 +18,7 @@ export interface CreateEmployeeInputTypes {
 export interface UpdateLeaveSettingsInputTypes {
   defaultAnnualQuota: number;
 }
+
+export interface UpdateEmployeeStatusInputTypes {
+  isActive: boolean;
+}

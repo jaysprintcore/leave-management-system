@@ -7,6 +7,7 @@ import {
   CreateEmployeeInputTypes,
   LoginInputTypes,
   RegisterInputTypes,
+  UpdateEmployeeStatusInputTypes,
   UpdateLeaveSettingsInputTypes,
 } from '../types/user.types';
 export class UserController {
@@ -56,6 +57,42 @@ export class UserController {
   listEmployees = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const result = await this.userService.listEmployees();
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getEmployeeDetails = async (
+    req: Request<{ id: string }>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const result = await this.userService.getEmployeeDetails(req.params.id);
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  updateEmployeeStatus = async (
+    req: Request<{ id: string }, {}, UpdateEmployeeStatusInputTypes>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const actorId = req.userId;
+      if (!actorId) {
+        res.status(401).json(unifiedResponse(false, ERROR.UNAUTHORIZED));
+        return;
+      }
+
+      const result = await this.userService.updateEmployeeStatus(
+        req.params.id,
+        req.body.isActive,
+        actorId,
+      );
       res.status(200).json(result);
     } catch (error) {
       next(error);

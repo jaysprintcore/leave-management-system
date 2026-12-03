@@ -63,6 +63,31 @@ export class UserService {
     return unifiedResponse(true, 'Employees found', employees);
   }
 
+  async getEmployeeDetails(userId: string) {
+    const employee = await this.userRepository.getEmployeeDetails(
+      userId,
+      new Date().getUTCFullYear(),
+    );
+    if (!employee) {
+      throw new HttpError(404, 'Employee not found');
+    }
+
+    return unifiedResponse(true, 'Employee found', employee);
+  }
+
+  async updateEmployeeStatus(userId: string, isActive: boolean, actorId: string) {
+    const employee = await this.userRepository.updateEmployeeStatus(userId, actorId, isActive);
+    if (!employee) {
+      throw new HttpError(404, 'Employee not found');
+    }
+
+    return unifiedResponse(
+      true,
+      isActive ? 'Employee activated' : 'Employee deactivated',
+      employee,
+    );
+  }
+
   async getLeaveSettings() {
     const settings = await this.userRepository.getLeaveSettings();
     return unifiedResponse(true, 'Leave settings found', settings);
