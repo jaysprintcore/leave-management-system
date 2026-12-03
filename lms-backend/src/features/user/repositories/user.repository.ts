@@ -177,7 +177,6 @@ export class UserRepository {
       email: string;
       passwordHash: string;
       fullName: string;
-      totalDays: number;
     },
     actorId: string,
     year: number,
@@ -206,6 +205,14 @@ export class UserRepository {
 
       if (existingUser) {
         throw new HttpError(409, 'An active user already uses this email address');
+      }
+
+      const policy = await tx.leavePolicy.findFirst({
+        where: { id: 1, deletedAt: null },
+        select: { defaultAnnualQuota: true },
+      });
+      if (!policy) {
+        throw new HttpError(500, 'Default leave settings are not initialized');
       }
 
       const user = await tx.user.create({
@@ -238,7 +245,13 @@ export class UserRepository {
         },
       });
 
-      const balance = await this.createInitialBalance(tx, user.id, actorId, year, data.totalDays);
+      const balance = await this.createInitialBalance(
+        tx,
+        user.id,
+        actorId,
+        year,
+        policy.defaultAnnualQuota.toNumber(),
+      );
 
       return { user, balance };
     });

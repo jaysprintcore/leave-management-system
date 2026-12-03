@@ -70,7 +70,7 @@ export class UserService {
 
   async updateLeaveSettings(defaultAnnualQuota: number, actorId: string) {
     const settings = await this.userRepository.updateLeaveSettings(defaultAnnualQuota, actorId);
-    return unifiedResponse(true, 'Default registration quota updated', settings);
+    return unifiedResponse(true, 'Default account quota updated', settings);
   }
 
   async createEmployee(input: CreateEmployeeInputTypes, actorId: string) {
@@ -81,7 +81,6 @@ export class UserService {
         email: input.email,
         passwordHash,
         fullName: input.fullName,
-        totalDays: input.totalDays,
       },
       actorId,
       year,

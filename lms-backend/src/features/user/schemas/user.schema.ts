@@ -51,7 +51,6 @@ export const createEmployeeSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: emailSchema,
   password: passwordSchema,
-  totalDays: z.number().min(0).max(366),
 });
 
 export const updateLeaveSettingsSchema = z.object({

@@ -13,7 +13,6 @@ export interface CreateEmployeeInputTypes {
   fullName: string;
   email: string;
   password: string;
-  totalDays: number;
 }
 
 export interface UpdateLeaveSettingsInputTypes {

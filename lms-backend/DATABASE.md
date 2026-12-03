@@ -12,7 +12,7 @@ The backend uses Prisma with PostgreSQL. The Prisma models map to these nine tab
 - `holidays`
 - `leave_policies`
 
-All tables have `created_at`, `updated_at`, and nullable `deleted_at` columns. Leave-day values use `DECIMAL(7,2)` so the system can represent partial days. Signup-created users default to the `USER` role; the first `ADMIN` should be added by a seed process, not public signup. `leave_policies` stores the admin-managed annual quota applied to future self-registrations.
+All tables have `created_at`, `updated_at`, and nullable `deleted_at` columns. Leave-day values use `DECIMAL(7,2)` so the system can represent partial days. Signup-created users default to the `USER` role; the first `ADMIN` should be added by a seed process, not public signup. `leave_policies` stores the admin-managed annual quota applied to newly created employee accounts.
 
 ## Database setup
 
@@ -48,8 +48,8 @@ The schema does not calculate workdays or prevent date-overlap races by itself. 
 
 ## Implemented API workflows
 
-- `POST /v1/users/admin/users` accepts `{ "fullName", "email", "password", "totalDays" }` and creates a `USER` employee, the current-year quota and balance, an initial ledger entry, and audit records in one transaction. `GET /v1/users/admin/users` lists active employees.
-- `GET /v1/users/admin/leave-settings` returns the default annual registration quota. Admins update it with `PUT /v1/users/admin/leave-settings` and `{ "defaultAnnualQuota": 12 }`; changes apply to future registrations only.
+- `POST /v1/users/admin/users` accepts `{ "fullName", "email", "password" }` and creates a `USER` employee, the current-year quota and balance from the configured default, an initial ledger entry, and audit records in one transaction. `GET /v1/users/admin/users` lists active employees.
+- `GET /v1/users/admin/leave-settings` returns the default annual quota. Admins update it with `PUT /v1/users/admin/leave-settings` and `{ "defaultAnnualQuota": 12 }`; changes apply to future employee accounts only.
 - `POST /v1/users/register` creates a `USER` plus its current-year quota and balance using the configured default, with ledger and audit records, in one transaction. The initial setting is 12 days.
 - `DELETE /v1/users/:id` soft-deletes and deactivates an employee by setting `deleted_at` and `is_active`, revokes their refresh tokens, and audits the change; it never physically deletes records. Accounts with pending requests must be resolved first; administrators cannot delete themselves or another administrator through this endpoint.
 - `GET /v1/leaves` returns the signed-in employee's requests or pending requests for an administrator. `GET /v1/leaves/balance?year=YYYY` returns the signed-in user's yearly balance.
