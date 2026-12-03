@@ -5,8 +5,31 @@ export interface Employee {
   fullName: string;
   email: string;
   role: UserRole;
+  isActive: boolean;
   createdAt: string;
 }
+
+export interface EmployeeDetails {
+  employee: Employee;
+  balance: {
+    year: number;
+    quota: number;
+    openingBalance: number;
+    used: number;
+    pending: number;
+    available: number;
+  } | null;
+}
+
+export interface UpdateEmployeeStatusInput {
+  id: string;
+  isActive: boolean;
+}
+
+export type EmployeeStatusUpdate = Pick<
+  Employee,
+  'id' | 'fullName' | 'email' | 'isActive'
+>;
 
 export interface CreateEmployeeInput {
   fullName: string;

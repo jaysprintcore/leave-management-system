@@ -6,8 +6,11 @@ import {
   type CreateEmployeeInput,
   type CreateEmployeeResponse,
   type Employee,
+  type EmployeeDetails,
   type LeaveSettings,
   type SoftDeletedEmployee,
+  type UpdateEmployeeStatusInput,
+  type EmployeeStatusUpdate,
   type UpdateLeaveSettingsInput,
 } from '../types/admin';
 
@@ -17,6 +20,13 @@ export async function getEmployees(): Promise<Employee[]> {
   return requireApiData(response, 'Unable to load employees.');
 }
 
+export async function getEmployeeDetails(id: string): Promise<EmployeeDetails> {
+  const { data: response } = await api.get<ApiResponse<EmployeeDetails>>(
+    `/users/admin/users/${id}`
+  );
+  return requireApiData(response, 'Unable to load employee details.');
+}
+
 export async function createEmployee(
   input: CreateEmployeeInput
 ): Promise<CreateEmployeeResponse> {
@@ -24,6 +34,16 @@ export async function createEmployee(
     ApiResponse<CreateEmployeeResponse>
   >('/users/admin/users', input);
   return requireApiData(response, 'Unable to create employee.');
+}
+
+export async function updateEmployeeStatus(
+  input: UpdateEmployeeStatusInput
+): Promise<EmployeeStatusUpdate> {
+  const { data: response } = await api.patch<ApiResponse<EmployeeStatusUpdate>>(
+    `/users/admin/users/${input.id}/status`,
+    { isActive: input.isActive }
+  );
+  return requireApiData(response, 'Unable to update employee status.');
 }
 
 export async function getLeaveSettings(): Promise<LeaveSettings> {

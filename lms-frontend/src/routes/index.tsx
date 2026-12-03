@@ -5,6 +5,7 @@ import RegisterPage from '@/features/login/pages/register';
 import AppLayout from '@/layouts/app-layout';
 import AdminApprovalsPage from '@/pages/admin-approvals';
 import AdminDashboardPage from '@/pages/admin-dashboard';
+import AdminEmployeeDetailsPage from '@/pages/admin-employee-details';
 import AdminUsersPage from '@/pages/admin-users';
 import ApplyLeavePage from '@/pages/apply-leave';
 import BalancePage from '@/pages/balance';
@@ -38,6 +39,10 @@ export const router = createBrowserRouter([
               {
                 path: '/admin/users',
                 element: <AdminUsersPage />,
+              },
+              {
+                path: '/admin/users/:id',
+                element: <AdminEmployeeDetailsPage />,
               },
               {
                 path: '/admin/approvals',

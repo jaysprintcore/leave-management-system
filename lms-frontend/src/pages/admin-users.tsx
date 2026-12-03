@@ -1,5 +1,7 @@
 import { yupResolver } from '@hookform/resolvers/yup';
-import { Button, Popconfirm } from 'antd';
+import { DeleteOutlined, EyeOutlined } from '@ant-design/icons';
+import { Button, Popconfirm, Space, Switch, Tooltip } from 'antd';
+import { Link } from 'react-router-dom';
 import { useEffect } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 
@@ -7,6 +9,7 @@ import {
   useCreateEmployeeMutation,
   useDeleteEmployeeMutation,
   useEmployeesQuery,
+  useUpdateEmployeeStatusMutation,
 } from '@/features/admin/hooks/use-employees';
 import {
   useLeaveSettingsQuery,
@@ -26,11 +29,15 @@ function formatCreatedAt(value: string): string {
 
 function EmployeeRow({
   employee,
+  onStatusChange,
   onDelete,
+  isUpdatingStatus,
   isDeleting,
 }: {
   employee: Employee;
+  onStatusChange: (id: string, isActive: boolean) => void;
   onDelete: (id: string) => void;
+  isUpdatingStatus: boolean;
   isDeleting: boolean;
 }) {
   return (
@@ -42,19 +49,59 @@ function EmployeeRow({
       <td className="px-4 py-3 text-slate-600">
         {formatCreatedAt(employee.createdAt)}
       </td>
-      <td className="px-4 py-3 text-right">
-        <Popconfirm
-          cancelText="Keep employee"
-          description="Their account will be soft-deleted and they will no longer be able to sign in. Historical records will be retained."
-          okButtonProps={{ danger: true, loading: isDeleting }}
-          okText="Delete employee"
-          onConfirm={() => onDelete(employee.id)}
-          title={`Delete ${employee.fullName}?`}
+      <td className="px-4 py-3">
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+            employee.isActive
+              ? 'bg-emerald-50 text-emerald-800'
+              : 'bg-slate-100 text-slate-600'
+          }`}
         >
-          <Button danger loading={isDeleting} size="small">
-            Delete
-          </Button>
-        </Popconfirm>
+          {employee.isActive ? 'Active' : 'Inactive'}
+        </span>
+      </td>
+      <td className="px-4 py-3 text-right">
+        <Space size="small">
+          <Tooltip title="View employee details">
+            <Link
+              aria-label={`View ${employee.fullName}`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-teal-700"
+              to={`/admin/users/${employee.id}`}
+            >
+              <EyeOutlined />
+            </Link>
+          </Tooltip>
+          <Tooltip
+            title={employee.isActive ? 'Deactivate employee' : 'Activate employee'}
+          >
+            <Switch
+              aria-label={`${employee.isActive ? 'Deactivate' : 'Activate'} ${employee.fullName}`}
+              checked={employee.isActive}
+              loading={isUpdatingStatus}
+              onChange={(isActive) => onStatusChange(employee.id, isActive)}
+              size="small"
+            />
+          </Tooltip>
+          <Popconfirm
+            cancelText="Keep employee"
+            description="This will soft-delete the account. Historical records will be retained."
+            okButtonProps={{ danger: true, loading: isDeleting }}
+            okText="Delete employee"
+            onConfirm={() => onDelete(employee.id)}
+            title={`Delete ${employee.fullName}?`}
+          >
+            <Tooltip title="Delete employee">
+              <Button
+                aria-label={`Delete ${employee.fullName}`}
+                danger
+                icon={<DeleteOutlined />}
+                loading={isDeleting}
+                size="small"
+                type="text"
+              />
+            </Tooltip>
+          </Popconfirm>
+        </Space>
       </td>
     </tr>
   );
@@ -64,6 +111,7 @@ export default function AdminUsersPage() {
   const employeesQuery = useEmployeesQuery();
   const createMutation = useCreateEmployeeMutation();
   const deleteMutation = useDeleteEmployeeMutation();
+  const updateStatusMutation = useUpdateEmployeeStatusMutation();
   const leaveSettingsQuery = useLeaveSettingsQuery();
   const updateLeaveSettingsMutation = useUpdateLeaveSettingsMutation();
   const {
@@ -282,7 +330,7 @@ export default function AdminUsersPage() {
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-100 px-5 py-4 sm:px-7">
-          <h2 className="font-semibold text-slate-950">Active employees</h2>
+          <h2 className="font-semibold text-slate-950">Employee accounts</h2>
         </div>
         {employeesQuery.isLoading ? (
           <p className="p-6 text-sm text-slate-600" role="status">
@@ -294,16 +342,17 @@ export default function AdminUsersPage() {
           </p>
         ) : !employeesQuery.data || employeesQuery.data.length === 0 ? (
           <p className="p-6 text-sm text-slate-600">
-            No active employee accounts yet.
+            No employee accounts yet.
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Name</th>
                   <th className="px-4 py-3 font-semibold">Email</th>
                   <th className="px-4 py-3 font-semibold">Created</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="px-4 py-3 text-right font-semibold">Action</th>
                 </tr>
               </thead>
@@ -311,17 +360,32 @@ export default function AdminUsersPage() {
                 {employeesQuery.data.map((employee) => (
                   <EmployeeRow
                     employee={employee}
+                    isUpdatingStatus={
+                      updateStatusMutation.isPending &&
+                      updateStatusMutation.variables?.id === employee.id
+                    }
                     isDeleting={
                       deleteMutation.isPending &&
                       deleteMutation.variables === employee.id
                     }
                     key={employee.id}
+                    onStatusChange={(id, isActive) =>
+                      updateStatusMutation.mutate({ id, isActive })
+                    }
                     onDelete={(id) => deleteMutation.mutate(id)}
                   />
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {updateStatusMutation.isError && (
+          <p
+            className="border-t border-slate-100 px-5 py-3 text-sm text-red-700"
+            role="alert"
+          >
+            {updateStatusMutation.error.message}
+          </p>
         )}
         {deleteMutation.isError && (
           <p

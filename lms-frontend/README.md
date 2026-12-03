@@ -37,8 +37,9 @@ The UI role check is for navigation only; the backend must authorize all
 protected operations.
 
 The admin workspace uses `GET/POST /users/admin/users` and `DELETE /users/:id`
-to create employees and soft-delete employee accounts. Admins can read and
-update the default account quota with `GET/PUT /users/admin/leave-settings`.
+to create employees and soft-delete employee accounts. Employee rows include a
+status switch and a details view with the current-year leave balance. Admins can
+read and update the default account quota with `GET/PUT /users/admin/leave-settings`.
 Admin-created and self-registered employees receive that quota in a current-year
 balance; changes apply to future accounts only. Employees can submit and cancel pending
 requests through `/leaves`; cancellation is available only before an

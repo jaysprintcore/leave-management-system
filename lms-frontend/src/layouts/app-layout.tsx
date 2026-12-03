@@ -15,7 +15,7 @@ const adminNavigation = [
   { label: 'Dashboard', to: '/admin' },
   { label: 'Employees', to: '/admin/users' },
   { label: 'Leave approvals', to: '/admin/approvals' },
-  { label: 'Balances', to: '/balances' },
+  // { label: 'Balances', to: '/balances' },
   { label: 'Holidays', to: '/holidays' },
 ];
 
