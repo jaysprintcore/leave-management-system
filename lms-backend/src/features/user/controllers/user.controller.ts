@@ -3,7 +3,7 @@ import { unifiedResponse } from 'uni-response';
 
 import { ERROR } from '../../../constants/messages';
 import { UserService } from '../services/user.service';
-import { LoginInputTypes, RegisterInputTypes } from '../types/user.types';
+import { CreateEmployeeInputTypes, LoginInputTypes, RegisterInputTypes } from '../types/user.types';
 export class UserController {
   private userService: UserService;
 
@@ -43,6 +43,53 @@ export class UserController {
       const registerInputObj: RegisterInputTypes = req.body;
       const result = await this.userService.register(registerInputObj);
       res.status(result.success ? 201 : 400).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  listEmployees = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = await this.userService.listEmployees();
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  createEmployee = async (
+    req: Request<{}, {}, CreateEmployeeInputTypes>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const actorId = req.userId;
+      if (!actorId) {
+        res.status(401).json(unifiedResponse(false, ERROR.UNAUTHORIZED));
+        return;
+      }
+
+      const result = await this.userService.createEmployee(req.body, actorId);
+      res.status(201).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  deleteEmployee = async (
+    req: Request<{ id: string }>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const actorId = req.userId;
+      if (!actorId) {
+        res.status(401).json(unifiedResponse(false, ERROR.UNAUTHORIZED));
+        return;
+      }
+
+      const result = await this.userService.deleteEmployee(req.params.id, actorId);
+      res.status(200).json(result);
     } catch (error) {
       next(error);
     }

@@ -8,7 +8,6 @@ const lowercaseErrorMessage = 'Password must contain at least one lowercase lett
 const numberErrorMessage = 'Password must contain at least one number';
 const specialCharacterErrorMessage =
   'Password must contain at least one special character (!@#$%^&*)';
-const passwordMismatchErrorMessage = 'Passwords do not match';
 
 const emailSchema = z
   .string()
@@ -33,28 +32,28 @@ const passwordSchema = z
   });
 
 // Register schema
-export const registerSchema = z
-  .object({
-    email: emailSchema,
-    firstName: z
-      .string()
-      .min(2, { message: 'First name must be at least 2 characters long' })
-      .nonempty({ message: 'First name is required' }),
-    password: passwordSchema,
-    password2: z.string().nonempty({ message: 'Password2 is required' }),
-  })
-  .superRefine((data, ctx) => {
-    if (data.password !== data.password2) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['password2'],
-        message: passwordMismatchErrorMessage,
-      });
-    }
-  });
+export const registerSchema = z.object({
+  email: emailSchema,
+  firstName: z
+    .string()
+    .min(2, { message: 'First name must be at least 2 characters long' })
+    .nonempty({ message: 'First name is required' }),
+  password: passwordSchema,
+});
 
 // Login schema
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().nonempty({ message: 'Password is required' }),
+});
+
+export const createEmployeeSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  email: emailSchema,
+  password: passwordSchema,
+  totalDays: z.number().min(0).max(366),
+});
+
+export const userIdParamSchema = z.object({
+  id: z.uuid(),
 });

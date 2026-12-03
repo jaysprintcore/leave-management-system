@@ -29,3 +29,21 @@ export const validateRequest = (schema: ZodSchema<unknown>) => {
     next();
   };
 };
+
+export const validateParams = (schema: ZodSchema<unknown>) => {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const validationResult = schema.safeParse(req.params);
+
+    if (!validationResult.success) {
+      const errorMessages = validationResult.error.issues.map(err => ({
+        path: err.path.join('.'),
+        message: err.message,
+      }));
+
+      res.status(400).json(unifiedResponse(false, 'Validation error', null, errorMessages));
+      return;
+    }
+
+    next();
+  };
+};

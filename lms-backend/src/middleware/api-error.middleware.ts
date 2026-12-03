@@ -1,8 +1,9 @@
-import { ErrorRequestHandler, NextFunction, Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { unifiedResponse } from 'uni-response';
 
 import { ERROR } from '../constants/messages';
 import { Prisma } from '../generated/prisma/client';
+import { HttpError } from '../utils/http-error';
 
 const checkContentType = (req: Request, res: Response, next: NextFunction) => {
   const contentType = req.get('Content-Type');
@@ -35,13 +36,18 @@ const checkContentTypeAsURLEncodedFormData = (
 
 // Central error-handling middleware (catches errors passed to `next(err)`).
 const apiErrorHandler = (
-  err: ErrorRequestHandler,
+  err: Error,
   req: Request,
   res: Response,
 
   next: NextFunction,
 ): void => {
   req.log?.error({ err }, 'Unhandled request error');
+
+  if (err instanceof HttpError) {
+    res.status(err.statusCode).json(unifiedResponse(false, err.message));
+    return;
+  }
 
   if (
     err instanceof SyntaxError &&
@@ -54,6 +60,11 @@ const apiErrorHandler = (
     return;
   }
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2002') {
+      res.status(409).json(unifiedResponse(false, 'A record with this value already exists'));
+      return;
+    }
+
     // Handle Prisma validation errors
     if (err.meta) {
       const firstKey = Object.keys(err?.meta)[0];

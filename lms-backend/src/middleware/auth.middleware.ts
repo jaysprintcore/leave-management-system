@@ -3,14 +3,15 @@ import jwt, { Secret } from 'jsonwebtoken';
 import { unifiedResponse } from 'uni-response';
 
 import { env } from '../config/env-config';
+import { PrismaService } from '../config/prisma.config';
 
 // Environment variable for JWT secret
 const secret: Secret = env.JWT_SECRET as string;
+const prisma = PrismaService.getInstance().client;
 
 // AuthPayload interface
 interface AuthPayload {
   userId: string;
-  role: string;
 }
 
 // Augment the Express Request object to include custom properties
@@ -37,7 +38,7 @@ class AuthService {
   /**
    * Authenticate and validate the JWT token
    */
-  public auth(req: Request, res: Response, next: NextFunction): void {
+  public auth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const token = req.headers.authorization?.split(' ')[1];
 
     if (!token) {
@@ -45,47 +46,57 @@ class AuthService {
       return; // Ensures the middleware ends
     }
 
+    let decodedToken: AuthPayload;
     try {
-      const decodedToken = jwt.verify(token, this.secret) as AuthPayload;
-      req.userId = decodedToken.userId;
-      req.role = decodedToken.role;
-
-      next(); // Call the next middleware
-    } catch (error) {
+      const decoded = jwt.verify(token, this.secret);
+      if (typeof decoded === 'string' || typeof decoded.userId !== 'string') {
+        throw new Error('Invalid token payload');
+      }
+      decodedToken = { userId: decoded.userId };
+    } catch {
       res.status(401).json(unifiedResponse(false, 'Invalid token'));
-      return; // Ensures the middleware ends
+      return;
     }
-  }
+
+    try {
+      const user = await prisma.user.findFirst({
+        where: {
+          id: decodedToken.userId,
+          isActive: true,
+          deletedAt: null,
+        },
+        select: { id: true, role: true },
+      });
+
+      if (!user) {
+        res.status(401).json(unifiedResponse(false, 'User account is inactive'));
+        return;
+      }
+
+      req.userId = user.id;
+      req.role = user.role;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
 
   /**
    * Check if the user has the required role(s)
    */
   public checkUserRole(allowedRoles: string[]) {
     return (req: Request, res: Response, next: NextFunction): void => {
-      const token = req.headers.authorization?.split(' ')[1];
-
-      if (!token) {
-        res.status(401).json(unifiedResponse(false, 'No token provided'));
+      if (!req.userId || !req.role) {
+        res.status(401).json(unifiedResponse(false, 'Authentication required'));
         return;
       }
 
-      try {
-        const decodedToken = jwt.verify(token, this.secret) as AuthPayload;
-
-        if (allowedRoles.includes(decodedToken.role)) {
-          req.userId = decodedToken.userId;
-          req.role = decodedToken.role;
-
-          next();
-          return;
-        }
-
+      if (!allowedRoles.includes(req.role)) {
         res.status(403).json(unifiedResponse(false, 'Forbidden: Insufficient permissions'));
         return;
-      } catch (error) {
-        res.status(401).json(unifiedResponse(false, 'Invalid token'));
-        return;
       }
+
+      next();
     };
   }
 }

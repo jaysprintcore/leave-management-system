@@ -4,8 +4,9 @@ import { unifiedResponse } from 'uni-response';
 import { BCRYPT_SALT_ROUNDS } from '../../../constants/config.constants';
 import { ERROR, SUCCESS } from '../../../constants/messages';
 import { generateToken } from '../../../utils/generate-token.util';
+import { HttpError } from '../../../utils/http-error';
 import { UserRepository } from '../repositories/user.repository';
-import { LoginInputTypes, RegisterInputTypes } from '../types/user.types';
+import { CreateEmployeeInputTypes, LoginInputTypes, RegisterInputTypes } from '../types/user.types';
 
 export class UserService {
   constructor(private readonly userRepository: UserRepository) {}
@@ -56,5 +57,47 @@ export class UserService {
       return unifiedResponse(false, ERROR.USER_NOT_FOUND);
     }
     return unifiedResponse(true, SUCCESS.USER_FOUND, user);
+  }
+
+  async listEmployees() {
+    const employees = await this.userRepository.listEmployees();
+    return unifiedResponse(true, 'Employees found', employees);
+  }
+
+  async createEmployee(input: CreateEmployeeInputTypes, actorId: string) {
+    const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
+    const year = new Date().getUTCFullYear();
+    const { user, balance } = await this.userRepository.createEmployeeWithInitialBalance(
+      {
+        email: input.email,
+        passwordHash,
+        fullName: input.fullName,
+        totalDays: input.totalDays,
+      },
+      actorId,
+      year,
+    );
+
+    return unifiedResponse(true, 'Employee created', {
+      user,
+      balance: {
+        id: balance.id,
+        year: balance.year,
+        quota: balance.quota.toNumber(),
+        openingBalance: balance.openingBalance.toNumber(),
+        used: balance.used.toNumber(),
+        pending: balance.pending.toNumber(),
+        closingBalance: balance.closingBalance.toNumber(),
+      },
+    });
+  }
+
+  async deleteEmployee(userId: string, actorId: string) {
+    const employee = await this.userRepository.softDeleteEmployee(userId, actorId);
+    if (!employee) {
+      throw new HttpError(404, 'Employee not found');
+    }
+
+    return unifiedResponse(true, 'Employee deactivated', employee);
   }
 }

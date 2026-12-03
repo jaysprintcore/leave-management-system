@@ -1,12 +1,17 @@
 import { Router } from 'express';
 
 import { PrismaService } from '../../../config/prisma.config';
-import { auth } from '../../../middleware/auth.middleware';
+import { auth, checkUserRole } from '../../../middleware/auth.middleware';
 import { authRateLimiter } from '../../../middleware/security.middleware';
-import { validateRequest } from '../../../middleware/validation.middleware';
+import { validateParams, validateRequest } from '../../../middleware/validation.middleware';
 import { UserController } from '../controllers/user.controller';
 import { UserRepository } from '../repositories/user.repository';
-import { loginSchema, registerSchema } from '../schemas/user.schema';
+import {
+  createEmployeeSchema,
+  loginSchema,
+  registerSchema,
+  userIdParamSchema,
+} from '../schemas/user.schema';
 import { UserService } from '../services/user.service';
 
 // Dependency Injection
@@ -23,5 +28,20 @@ router.post('/register', authRateLimiter, validateRequest(registerSchema), userC
 router.post('/login', authRateLimiter, validateRequest(loginSchema), userController.login);
 
 router.get('/profile', auth, userController.getProfile);
+router.get('/admin/users', auth, checkUserRole(['ADMIN']), userController.listEmployees);
+router.post(
+  '/admin/users',
+  auth,
+  checkUserRole(['ADMIN']),
+  validateRequest(createEmployeeSchema),
+  userController.createEmployee,
+);
+router.delete(
+  '/:id',
+  auth,
+  checkUserRole(['ADMIN']),
+  validateParams(userIdParamSchema),
+  userController.deleteEmployee,
+);
 
 export default router;

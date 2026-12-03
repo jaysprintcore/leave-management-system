@@ -42,4 +42,16 @@ The active-only unique indexes use PostgreSQL partial indexes and are defined in
 
 ## Rules for the service layer
 
-The schema does not calculate workdays or prevent date-overlap races by itself. Leave-day calculation must exclude weekends and active holidays, and requests must be checked for same-year dates and overlap with pending or approved requests. Approval, rejection, and cancellation must lock the balance/request rows and update the balance, request status, ledger, and audit log in one Prisma database transaction. Leave-management API flows are not part of this database-foundation milestone.
+The schema does not calculate workdays or prevent date-overlap races by itself. Leave-day calculation must exclude weekends and active holidays, and requests must be checked for same-year dates and overlap with pending or approved requests. Approval, rejection, and cancellation must lock the balance/request rows and update the balance, request status, ledger, and audit log in one Prisma database transaction. These rules are enforced by the implemented APIs below.
+
+## Implemented API workflows
+
+- `POST /v1/users/admin/users` accepts `{ "fullName", "email", "password", "totalDays" }` and creates a `USER` employee, the current-year quota and balance, an initial ledger entry, and audit records in one transaction. `GET /v1/users/admin/users` lists active employees.
+- `DELETE /v1/users/:id` soft-deactivates an employee, revokes their refresh tokens, and audits the change. Accounts with pending requests must be resolved first; administrators cannot deactivate themselves or another administrator through this endpoint.
+- `GET /v1/leaves` returns the signed-in employee's requests or pending requests for an administrator. `GET /v1/leaves/balance?year=YYYY` returns the signed-in user's yearly balance.
+- `POST /v1/leaves` accepts `{ "startDate", "endDate", "reason" }` and submits a request after checking same-year dates, weekends/holidays, overlaps, and available balance. `POST /v1/leaves/:id/cancel` allows the owner to cancel a pending request.
+- `POST /v1/leaves/:id/approve` and `POST /v1/leaves/:id/reject` allow administrators to decide pending requests; rejection accepts `{ "reason" }` and requires it. The request, balance, transaction, and audit changes commit together.
+
+Protected routes reload the user's active state and role from PostgreSQL; the role embedded in an old JWT is not used as the authorization source.
+
+Holiday records must currently be populated directly in the database. Holiday administration, quota changes, and yearly rollover APIs are not implemented yet.

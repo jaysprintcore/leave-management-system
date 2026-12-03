@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { unifiedResponse } from 'uni-response';
 
 import { env } from './config/env-config';
+import leaveRoutes from './features/leave/leave.routes';
 import userRoutes from './features/user/routes/user.routes';
 import { apiErrorHandler, unmatchedRoutes } from './middleware/api-error.middleware';
 import { pinoLogger } from './middleware/pino-logger';
@@ -38,6 +39,7 @@ app.get('/heartbeat', (req: Request, res: Response): void => {
 
 // API Routes
 app.use('/v1/users', userRoutes);
+app.use('/v1/leaves', leaveRoutes);
 
 // Error Handling Middleware (Optional)
 // For prisma error and other error
