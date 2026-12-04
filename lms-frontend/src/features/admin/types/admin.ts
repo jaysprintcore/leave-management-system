@@ -1,4 +1,14 @@
 import { type UserRole } from '@/features/login/types/auth';
+import { type PaginationParams } from '@/types/api';
+
+export type EmployeeListSort = 'fullName' | 'email' | 'createdAt' | 'isActive';
+
+export interface EmployeeListQuery extends PaginationParams {
+  sort: EmployeeListSort;
+  search?: string;
+  isActive?: boolean;
+  role: UserRole | 'ALL';
+}
 
 export interface Employee {
   id: string;

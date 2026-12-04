@@ -1,8 +1,8 @@
 import { yupResolver } from '@hookform/resolvers/yup';
 import { DeleteOutlined, EyeOutlined } from '@ant-design/icons';
-import { Button, Popconfirm, Space, Switch, Tooltip } from 'antd';
+import { Button, Pagination, Popconfirm, Space, Switch, Tooltip } from 'antd';
 import { Link } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
 
 import {
@@ -18,6 +18,8 @@ import {
 import {
   type CreateEmployeeInput,
   type Employee,
+  type EmployeeListQuery,
+  type EmployeeListSort,
   type LeaveSettings,
 } from '@/features/admin/types/admin';
 import { createEmployeeSchema } from '@/features/admin/validation/create-employee-schema';
@@ -47,6 +49,9 @@ function EmployeeRow({
       </td>
       <td className="px-4 py-3 text-slate-600">{employee.email}</td>
       <td className="px-4 py-3 text-slate-600">
+        {employee.role === 'ADMIN' ? 'Administrator' : 'Employee'}
+      </td>
+      <td className="px-4 py-3 text-slate-600">
         {formatCreatedAt(employee.createdAt)}
       </td>
       <td className="px-4 py-3">
@@ -61,54 +66,76 @@ function EmployeeRow({
         </span>
       </td>
       <td className="px-4 py-3 text-right">
-        <Space size="small">
-          <Tooltip title="View employee details">
-            <Link
-              aria-label={`View ${employee.fullName}`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-teal-700"
-              to={`/admin/users/${employee.id}`}
+        {employee.role === 'USER' ? (
+          <Space size="small">
+            <Tooltip title="View employee details">
+              <Link
+                aria-label={`View ${employee.fullName}`}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-teal-700"
+                to={`/admin/users/${employee.id}`}
+              >
+                <EyeOutlined />
+              </Link>
+            </Tooltip>
+            <Tooltip
+              title={
+                employee.isActive ? 'Deactivate employee' : 'Activate employee'
+              }
             >
-              <EyeOutlined />
-            </Link>
-          </Tooltip>
-          <Tooltip
-            title={employee.isActive ? 'Deactivate employee' : 'Activate employee'}
-          >
-            <Switch
-              aria-label={`${employee.isActive ? 'Deactivate' : 'Activate'} ${employee.fullName}`}
-              checked={employee.isActive}
-              loading={isUpdatingStatus}
-              onChange={(isActive) => onStatusChange(employee.id, isActive)}
-              size="small"
-            />
-          </Tooltip>
-          <Popconfirm
-            cancelText="Keep employee"
-            description="This will soft-delete the account. Historical records will be retained."
-            okButtonProps={{ danger: true, loading: isDeleting }}
-            okText="Delete employee"
-            onConfirm={() => onDelete(employee.id)}
-            title={`Delete ${employee.fullName}?`}
-          >
-            <Tooltip title="Delete employee">
-              <Button
-                aria-label={`Delete ${employee.fullName}`}
-                danger
-                icon={<DeleteOutlined />}
-                loading={isDeleting}
+              <Switch
+                aria-label={`${employee.isActive ? 'Deactivate' : 'Activate'} ${employee.fullName}`}
+                checked={employee.isActive}
+                loading={isUpdatingStatus}
+                onChange={(isActive) => onStatusChange(employee.id, isActive)}
                 size="small"
-                type="text"
               />
             </Tooltip>
-          </Popconfirm>
-        </Space>
+            <Popconfirm
+              cancelText="Keep employee"
+              description="This will soft-delete the account. Historical records will be retained."
+              okButtonProps={{ danger: true, loading: isDeleting }}
+              okText="Delete employee"
+              onConfirm={() => onDelete(employee.id)}
+              title={`Delete ${employee.fullName}?`}
+            >
+              <Tooltip title="Delete employee">
+                <Button
+                  aria-label={`Delete ${employee.fullName}`}
+                  danger
+                  icon={<DeleteOutlined />}
+                  loading={isDeleting}
+                  size="small"
+                  type="text"
+                />
+              </Tooltip>
+            </Popconfirm>
+          </Space>
+        ) : (
+          <span className="text-xs text-slate-500">Protected account</span>
+        )}
       </td>
     </tr>
   );
 }
 
 export default function AdminUsersPage() {
-  const employeesQuery = useEmployeesQuery();
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [search, setSearch] = useState('');
+  const [isActive, setIsActive] = useState('');
+  const [role, setRole] = useState<EmployeeListQuery['role']>('USER');
+  const [sort, setSort] = useState<EmployeeListSort>('createdAt');
+  const [order, setOrder] = useState<'asc' | 'desc'>('desc');
+  const employeeQuery: EmployeeListQuery = {
+    page,
+    limit,
+    search: search.trim() || undefined,
+    isActive: isActive === '' ? undefined : isActive === 'true',
+    role,
+    sort,
+    order,
+  };
+  const employeesQuery = useEmployeesQuery(employeeQuery);
   const createMutation = useCreateEmployeeMutation();
   const deleteMutation = useDeleteEmployeeMutation();
   const updateStatusMutation = useUpdateEmployeeStatusMutation();
@@ -146,6 +173,10 @@ export default function AdminUsersPage() {
 
   const onSettingsSubmit: SubmitHandler<LeaveSettings> = (values) => {
     updateLeaveSettingsMutation.mutate(values);
+  };
+  const changeFilter = (callback: () => void) => {
+    callback();
+    setPage(1);
   };
 
   return (
@@ -332,6 +363,82 @@ export default function AdminUsersPage() {
         <div className="border-b border-slate-100 px-5 py-4 sm:px-7">
           <h2 className="font-semibold text-slate-950">Employee accounts</h2>
         </div>
+        <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
+          <label className="text-sm text-slate-700">
+            Search
+            <input
+              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+              onChange={(event) =>
+                changeFilter(() => setSearch(event.target.value))
+              }
+              placeholder="Name or email"
+              type="search"
+              value={search}
+            />
+          </label>
+          <label className="text-sm text-slate-700">
+            Role
+            <select
+              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+              onChange={(event) =>
+                changeFilter(() =>
+                  setRole(event.target.value as EmployeeListQuery['role'])
+                )
+              }
+              value={role}
+            >
+              <option value="USER">Employee</option>
+              <option value="ADMIN">Admin</option>
+              <option value="ALL">All roles</option>
+            </select>
+          </label>
+          <label className="text-sm text-slate-700">
+            Status
+            <select
+              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+              onChange={(event) =>
+                changeFilter(() => setIsActive(event.target.value))
+              }
+              value={isActive}
+            >
+              <option value="">All statuses</option>
+              <option value="true">Active</option>
+              <option value="false">Inactive</option>
+            </select>
+          </label>
+          <label className="text-sm text-slate-700">
+            Sort
+            <select
+              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+              onChange={(event) =>
+                changeFilter(() =>
+                  setSort(event.target.value as EmployeeListSort)
+                )
+              }
+              value={sort}
+            >
+              <option value="createdAt">Created</option>
+              <option value="fullName">Name</option>
+              <option value="email">Email</option>
+              <option value="isActive">Status</option>
+            </select>
+          </label>
+          <label className="text-sm text-slate-700">
+            Order
+            <select
+              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+              onChange={(event) =>
+                changeFilter(() =>
+                  setOrder(event.target.value as 'asc' | 'desc')
+                )
+              }
+              value={order}
+            >
+              <option value="desc">Descending</option>
+              <option value="asc">Ascending</option>
+            </select>
+          </label>
+        </div>
         {employeesQuery.isLoading ? (
           <p className="p-6 text-sm text-slate-600" role="status">
             Loading employees…
@@ -340,9 +447,9 @@ export default function AdminUsersPage() {
           <p className="p-6 text-sm text-red-700" role="alert">
             {employeesQuery.error.message}
           </p>
-        ) : !employeesQuery.data || employeesQuery.data.length === 0 ? (
+        ) : !employeesQuery.data || employeesQuery.data.data.length === 0 ? (
           <p className="p-6 text-sm text-slate-600">
-            No employee accounts yet.
+            No accounts match these filters.
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -351,13 +458,14 @@ export default function AdminUsersPage() {
                 <tr>
                   <th className="px-4 py-3 font-semibold">Name</th>
                   <th className="px-4 py-3 font-semibold">Email</th>
+                  <th className="px-4 py-3 font-semibold">Role</th>
                   <th className="px-4 py-3 font-semibold">Created</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="px-4 py-3 text-right font-semibold">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {employeesQuery.data.map((employee) => (
+                {employeesQuery.data.data.map((employee) => (
                   <EmployeeRow
                     employee={employee}
                     isUpdatingStatus={
@@ -377,6 +485,22 @@ export default function AdminUsersPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {employeesQuery.data && (
+          <div className="flex justify-end border-t border-slate-100 p-4">
+            <Pagination
+              current={page}
+              pageSize={limit}
+              pageSizeOptions={[5, 10, 20, 50, 100]}
+              showSizeChanger
+              showTotal={(total) => `${total} accounts`}
+              total={employeesQuery.data.pagination.total}
+              onChange={(nextPage, nextLimit) => {
+                setLimit(nextLimit);
+                setPage(nextLimit === limit ? nextPage : 1);
+              }}
+            />
           </div>
         )}
         {updateStatusMutation.isError && (

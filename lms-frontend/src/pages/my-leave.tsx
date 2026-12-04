@@ -1,8 +1,14 @@
-import { Button, Popconfirm } from 'antd';
+import { Button, Pagination, Popconfirm } from 'antd';
+import { useState } from 'react';
 
 import { useCancelLeaveMutation } from '@/features/leave/hooks/use-leave-mutations';
 import { useLeaveRequestsQuery } from '@/features/leave/hooks/use-leave-queries';
-import { type LeaveRequest } from '@/features/leave/types/leave';
+import {
+  type LeaveListQuery,
+  type LeaveListSort,
+  type LeaveRequest,
+  type LeaveStatus,
+} from '@/features/leave/types/leave';
 
 function displayDate(value: string): string {
   return value.slice(0, 10);
@@ -16,8 +22,30 @@ function statusStyle(status: LeaveRequest['status']): string {
 }
 
 export default function MyLeavePage() {
-  const requestsQuery = useLeaveRequestsQuery();
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [status, setStatus] = useState<LeaveStatus | 'ALL'>('ALL');
+  const [year, setYear] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [sort, setSort] = useState<LeaveListSort>('createdAt');
+  const [order, setOrder] = useState<'asc' | 'desc'>('desc');
+  const query: LeaveListQuery = {
+    page,
+    limit,
+    sort,
+    order,
+    status,
+    year: year ? Number(year) : undefined,
+    startDate: startDate || undefined,
+    endDate: endDate || undefined,
+  };
+  const requestsQuery = useLeaveRequestsQuery(query);
   const cancelMutation = useCancelLeaveMutation();
+  const changeFilter = (callback: () => void) => {
+    callback();
+    setPage(1);
+  };
 
   return (
     <section className="space-y-5">
@@ -34,6 +62,91 @@ export default function MyLeavePage() {
         </p>
       </header>
 
+      <div className="flex flex-wrap items-end gap-3 rounded-xl bg-white p-4">
+        <label className="text-sm text-slate-700">
+          Status
+          <select
+            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+            onChange={(event) =>
+              changeFilter(() =>
+                setStatus(event.target.value as LeaveStatus | 'ALL')
+              )
+            }
+            value={status}
+          >
+            <option value="ALL">All statuses</option>
+            <option value="PENDING">Pending</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </label>
+        <label className="text-sm text-slate-700">
+          Year
+          <input
+            className="ml-2 w-24 rounded-md border border-slate-300 px-2 py-1.5"
+            max="9999"
+            min="1900"
+            onChange={(event) =>
+              changeFilter(() => setYear(event.target.value))
+            }
+            type="number"
+            value={year}
+          />
+        </label>
+        <label className="text-sm text-slate-700">
+          From
+          <input
+            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+            onChange={(event) =>
+              changeFilter(() => setStartDate(event.target.value))
+            }
+            type="date"
+            value={startDate}
+          />
+        </label>
+        <label className="text-sm text-slate-700">
+          Through
+          <input
+            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+            onChange={(event) =>
+              changeFilter(() => setEndDate(event.target.value))
+            }
+            type="date"
+            value={endDate}
+          />
+        </label>
+        <label className="text-sm text-slate-700">
+          Sort
+          <select
+            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+            onChange={(event) =>
+              changeFilter(() => setSort(event.target.value as LeaveListSort))
+            }
+            value={sort}
+          >
+            <option value="createdAt">Submitted</option>
+            <option value="startDate">Start date</option>
+            <option value="endDate">End date</option>
+            <option value="status">Status</option>
+            <option value="days">Days</option>
+          </select>
+        </label>
+        <label className="text-sm text-slate-700">
+          Order
+          <select
+            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+            onChange={(event) =>
+              changeFilter(() => setOrder(event.target.value as 'asc' | 'desc'))
+            }
+            value={order}
+          >
+            <option value="desc">Newest first</option>
+            <option value="asc">Oldest first</option>
+          </select>
+        </label>
+      </div>
+
       {requestsQuery.isLoading ? (
         <p
           className="rounded-xl bg-white p-6 text-sm text-slate-600"
@@ -48,13 +161,13 @@ export default function MyLeavePage() {
         >
           {requestsQuery.error.message}
         </p>
-      ) : !requestsQuery.data || requestsQuery.data.length === 0 ? (
+      ) : !requestsQuery.data || requestsQuery.data.data.length === 0 ? (
         <p className="rounded-xl bg-white p-6 text-sm text-slate-600">
-          You have not submitted any leave requests.
+          No leave requests match these filters.
         </p>
       ) : (
         <div className="space-y-3">
-          {requestsQuery.data.map((request) => (
+          {requestsQuery.data.data.map((request) => (
             <article
               className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
               key={request.id}
@@ -66,7 +179,12 @@ export default function MyLeavePage() {
                     {displayDate(request.endDate)}
                   </p>
                   <p className="mt-1 text-sm text-slate-600">
-                    {request.days} working day{request.days === 1 ? '' : 's'}
+                    {request.dayType === 'FULL'
+                      ? 'Full day'
+                      : request.dayType === 'HALF_FIRST'
+                        ? 'First half'
+                        : 'Second half'}{' '}
+                    · {request.days} working day{request.days === 1 ? '' : 's'}
                   </p>
                 </div>
                 <span
@@ -109,6 +227,22 @@ export default function MyLeavePage() {
                       Cancel request
                     </Button>
                   </Popconfirm>
+                </div>
+              )}
+              {requestsQuery.data && (
+                <div className="flex justify-end">
+                  <Pagination
+                    current={page}
+                    pageSize={limit}
+                    pageSizeOptions={[5, 10, 20, 50, 100]}
+                    showSizeChanger
+                    showTotal={(total) => `${total} requests`}
+                    total={requestsQuery.data.pagination.total}
+                    onChange={(nextPage, nextLimit) => {
+                      setLimit(nextLimit);
+                      setPage(nextLimit === limit ? nextPage : 1);
+                    }}
+                  />
                 </div>
               )}
             </article>

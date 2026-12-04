@@ -1,14 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import { ApiError } from '@/types/api';
 
 import { getLeaveBalance, getLeaveRequests } from '../services/leave-service';
-import { type LeaveBalance, type LeaveRequest } from '../types/leave';
+import { type LeaveBalance, type LeaveListQuery } from '../types/leave';
 
-export function useLeaveRequestsQuery() {
-  return useQuery<LeaveRequest[], ApiError>({
-    queryKey: ['leave', 'requests'],
-    queryFn: getLeaveRequests,
+export function useLeaveRequestsQuery(query: LeaveListQuery) {
+  return useQuery({
+    queryKey: ['leave', 'requests', query],
+    queryFn: () => getLeaveRequests(query),
+    placeholderData: keepPreviousData,
   });
 }
 

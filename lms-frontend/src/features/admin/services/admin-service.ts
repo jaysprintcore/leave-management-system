@@ -1,12 +1,17 @@
 import { api } from '@/lib/api';
 import { requireApiData } from '@/lib/api-response';
-import { type ApiResponse } from '@/types/api';
+import {
+  type ApiResponse,
+  type PaginatedApiResponse,
+  type PaginatedResult,
+} from '@/types/api';
 
 import {
   type CreateEmployeeInput,
   type CreateEmployeeResponse,
   type Employee,
   type EmployeeDetails,
+  type EmployeeListQuery,
   type LeaveSettings,
   type SoftDeletedEmployee,
   type UpdateEmployeeStatusInput,
@@ -14,10 +19,17 @@ import {
   type UpdateLeaveSettingsInput,
 } from '../types/admin';
 
-export async function getEmployees(): Promise<Employee[]> {
-  const { data: response } =
-    await api.get<ApiResponse<Employee[]>>('/users/admin/users');
-  return requireApiData(response, 'Unable to load employees.');
+export async function getEmployees(
+  query: EmployeeListQuery
+): Promise<PaginatedResult<Employee>> {
+  const { data: response } = await api.get<PaginatedApiResponse<Employee>>(
+    '/users/admin/users',
+    { params: query }
+  );
+  return {
+    data: requireApiData(response, 'Unable to load employees.'),
+    pagination: response.pagination,
+  };
 }
 
 export async function getEmployeeDetails(id: string): Promise<EmployeeDetails> {

@@ -1,4 +1,23 @@
 export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+export type LeaveDayType = 'FULL' | 'HALF_FIRST' | 'HALF_SECOND';
+export type LeaveListSort =
+  | 'createdAt'
+  | 'startDate'
+  | 'endDate'
+  | 'status'
+  | 'days';
+
+export interface LeaveListQuery {
+  page: number;
+  limit: number;
+  sort: LeaveListSort;
+  order: 'asc' | 'desc';
+  status?: LeaveStatus | 'ALL';
+  startDate?: string;
+  endDate?: string;
+  year?: number;
+  employeeId?: string;
+}
 
 export interface LeaveRequest {
   id: string;
@@ -6,6 +25,7 @@ export interface LeaveRequest {
   balanceId: string;
   startDate: string;
   endDate: string;
+  dayType: LeaveDayType;
   days: number;
   reason: string;
   status: LeaveStatus;
@@ -22,6 +42,7 @@ export interface SubmitLeaveInput {
   startDate: string;
   endDate: string;
   reason: string;
+  dayType: LeaveDayType;
 }
 
 export interface LeaveBalance {

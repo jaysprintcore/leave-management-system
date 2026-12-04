@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
 import { ApiError } from '@/types/api';
 
@@ -11,16 +16,17 @@ import {
 import {
   type CreateEmployeeInput,
   type CreateEmployeeResponse,
-  type Employee,
+  type EmployeeListQuery,
   type EmployeeStatusUpdate,
   type SoftDeletedEmployee,
   type UpdateEmployeeStatusInput,
 } from '../types/admin';
 
-export function useEmployeesQuery() {
-  return useQuery<Employee[], ApiError>({
-    queryKey: ['admin', 'employees'],
-    queryFn: getEmployees,
+export function useEmployeesQuery(query: EmployeeListQuery) {
+  return useQuery({
+    queryKey: ['admin', 'employees', query],
+    queryFn: () => getEmployees(query),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -49,14 +55,14 @@ export function useDeleteEmployeeMutation() {
 export function useUpdateEmployeeStatusMutation() {
   const queryClient = useQueryClient();
 
-  return useMutation<
-    EmployeeStatusUpdate,
-    ApiError,
-    UpdateEmployeeStatusInput
-  >({
-    mutationFn: updateEmployeeStatus,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'employees'] });
-    },
-  });
+  return useMutation<EmployeeStatusUpdate, ApiError, UpdateEmployeeStatusInput>(
+    {
+      mutationFn: updateEmployeeStatus,
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({
+          queryKey: ['admin', 'employees'],
+        });
+      },
+    }
+  );
 }

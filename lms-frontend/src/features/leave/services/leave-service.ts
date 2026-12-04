@@ -1,18 +1,30 @@
 import { api } from '@/lib/api';
 import { requireApiData } from '@/lib/api-response';
-import { type ApiResponse } from '@/types/api';
+import {
+  type ApiResponse,
+  type PaginatedApiResponse,
+  type PaginatedResult,
+} from '@/types/api';
 
 import {
   type LeaveBalance,
+  type LeaveListQuery,
   type LeaveRequest,
   type RejectLeaveInput,
   type SubmitLeaveInput,
 } from '../types/leave';
 
-export async function getLeaveRequests(): Promise<LeaveRequest[]> {
-  const { data: response } =
-    await api.get<ApiResponse<LeaveRequest[]>>('/leaves');
-  return requireApiData(response, 'Unable to load leave requests.');
+export async function getLeaveRequests(
+  query: LeaveListQuery
+): Promise<PaginatedResult<LeaveRequest>> {
+  const { data: response } = await api.get<PaginatedApiResponse<LeaveRequest>>(
+    '/leaves',
+    { params: query }
+  );
+  return {
+    data: requireApiData(response, 'Unable to load leave requests.'),
+    pagination: response.pagination,
+  };
 }
 
 export async function getLeaveBalance(year: number): Promise<LeaveBalance> {
