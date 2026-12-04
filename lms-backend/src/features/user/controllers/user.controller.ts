@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { unifiedResponse } from 'uni-response';
 
 import { ERROR } from '../../../constants/messages';
+import { type UserListQuery } from '../schemas/user-list.schema';
 import { UserService } from '../services/user.service';
 import {
   CreateEmployeeInputTypes,
@@ -56,7 +57,7 @@ export class UserController {
 
   listEmployees = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.userService.listEmployees();
+      const result = await this.userService.listEmployees(req.validatedQuery as UserListQuery);
       res.status(200).json(result);
     } catch (error) {
       next(error);

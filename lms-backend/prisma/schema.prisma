@@ -24,6 +24,14 @@ enum LeaveRequestStatus {
   @@map("leave_request_status")
 }
 
+enum LeaveDayType {
+  FULL
+  HALF_FIRST
+  HALF_SECOND
+
+  @@map("leave_day_type")
+}
+
 enum BalanceTransactionType {
   REQUEST_SUBMITTED
   REQUEST_APPROVED
@@ -54,6 +62,7 @@ model User {
   refreshTokens       RefreshToken[]
 
   @@index([deletedAt])
+  @@index([createdAt])
   @@map("users")
 }
 
@@ -113,6 +122,7 @@ model LeaveRequest {
   balanceId      String              @map("balance_id")
   startDate      DateTime            @map("start_date") @db.Date
   endDate        DateTime            @map("end_date") @db.Date
+  dayType        LeaveDayType        @default(FULL) @map("day_type")
   days           Decimal             @db.Decimal(7, 2)
   reason         String
   status         LeaveRequestStatus  @default(PENDING)
@@ -126,7 +136,9 @@ model LeaveRequest {
   transactions LeaveBalanceTransaction[]
 
   @@index([userId, status])
+  @@index([userId, createdAt])
   @@index([balanceId, status])
+  @@index([status, createdAt])
   @@index([startDate, endDate])
   @@index([deletedAt])
   @@unique([balanceId, id])

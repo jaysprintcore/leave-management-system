@@ -3,7 +3,11 @@ import { Router } from 'express';
 import { PrismaService } from '../../../config/prisma.config';
 import { auth, checkUserRole } from '../../../middleware/auth.middleware';
 import { authRateLimiter } from '../../../middleware/security.middleware';
-import { validateParams, validateRequest } from '../../../middleware/validation.middleware';
+import {
+  validateParams,
+  validateQuery,
+  validateRequest,
+} from '../../../middleware/validation.middleware';
 import { UserController } from '../controllers/user.controller';
 import { UserRepository } from '../repositories/user.repository';
 import {
@@ -14,6 +18,7 @@ import {
   updateLeaveSettingsSchema,
   userIdParamSchema,
 } from '../schemas/user.schema';
+import { userListQuerySchema } from '../schemas/user-list.schema';
 import { UserService } from '../services/user.service';
 
 // Dependency Injection
@@ -30,7 +35,13 @@ router.post('/register', authRateLimiter, validateRequest(registerSchema), userC
 router.post('/login', authRateLimiter, validateRequest(loginSchema), userController.login);
 
 router.get('/profile', auth, userController.getProfile);
-router.get('/admin/users', auth, checkUserRole(['ADMIN']), userController.listEmployees);
+router.get(
+  '/admin/users',
+  auth,
+  checkUserRole(['ADMIN']),
+  validateQuery(userListQuerySchema),
+  userController.listEmployees,
+);
 router.get(
   '/admin/users/:id',
   auth,

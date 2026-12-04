@@ -3,6 +3,7 @@ import { unifiedResponse } from 'uni-response';
 
 import { ERROR } from '../../constants/messages';
 import { LeaveService } from './leave.service';
+import { type LeaveListQuery } from './leave-list.schema';
 
 export class LeaveController {
   constructor(private readonly leaveService: LeaveService) {}
@@ -14,7 +15,11 @@ export class LeaveController {
         return;
       }
 
-      const result = await this.leaveService.listRequests(req.userId, req.role);
+      const result = await this.leaveService.listRequests(
+        req.userId,
+        req.role,
+        req.validatedQuery as LeaveListQuery,
+      );
       res.status(200).json(result);
     } catch (error) {
       next(error);
@@ -48,7 +53,16 @@ export class LeaveController {
   };
 
   submitRequest = async (
-    req: Request<{}, {}, { startDate: string; endDate: string; reason: string }>,
+    req: Request<
+      {},
+      {},
+      {
+        startDate: string;
+        endDate: string;
+        reason: string;
+        dayType: 'FULL' | 'HALF_FIRST' | 'HALF_SECOND';
+      }
+    >,
     res: Response,
     next: NextFunction,
   ): Promise<void> => {

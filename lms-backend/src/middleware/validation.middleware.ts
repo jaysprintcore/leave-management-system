@@ -2,6 +2,14 @@ import { NextFunction, Request, Response } from 'express';
 import { unifiedResponse } from 'uni-response';
 import { ZodSchema } from 'zod';
 
+declare global {
+  namespace Express {
+    interface Request {
+      validatedQuery?: unknown;
+    }
+  }
+}
+
 /**
  * Validation middleware for request data using Zod
  */
@@ -44,6 +52,25 @@ export const validateParams = (schema: ZodSchema<unknown>) => {
       return;
     }
 
+    next();
+  };
+};
+
+export const validateQuery = (schema: ZodSchema<unknown>) => {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const validationResult = schema.safeParse(req.query);
+
+    if (!validationResult.success) {
+      const errorMessages = validationResult.error.issues.map(err => ({
+        path: err.path.join('.'),
+        message: err.message,
+      }));
+
+      res.status(400).json(unifiedResponse(false, 'Validation error', null, errorMessages));
+      return;
+    }
+
+    req.validatedQuery = validationResult.data;
     next();
   };
 };

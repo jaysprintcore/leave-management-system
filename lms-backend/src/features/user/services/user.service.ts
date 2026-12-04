@@ -6,6 +6,7 @@ import { ERROR, SUCCESS } from '../../../constants/messages';
 import { generateToken } from '../../../utils/generate-token.util';
 import { HttpError } from '../../../utils/http-error';
 import { UserRepository } from '../repositories/user.repository';
+import { type UserListQuery } from '../schemas/user-list.schema';
 import { CreateEmployeeInputTypes, LoginInputTypes, RegisterInputTypes } from '../types/user.types';
 
 export class UserService {
@@ -58,9 +59,12 @@ export class UserService {
     return unifiedResponse(true, SUCCESS.USER_FOUND, user);
   }
 
-  async listEmployees() {
-    const employees = await this.userRepository.listEmployees();
-    return unifiedResponse(true, 'Employees found', employees);
+  async listEmployees(query: UserListQuery) {
+    const employees = await this.userRepository.listEmployees(query);
+    return {
+      ...unifiedResponse(true, 'Employees found', employees.data),
+      pagination: employees.pagination,
+    };
   }
 
   async getEmployeeDetails(userId: string) {

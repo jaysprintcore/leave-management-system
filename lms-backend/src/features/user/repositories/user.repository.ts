@@ -1,5 +1,7 @@
 import { Prisma, PrismaClient } from '../../../generated/prisma/client';
 import { HttpError } from '../../../utils/http-error';
+import { buildPagination, buildPaginationMeta } from '../../../utils/pagination.util';
+import { type UserListQuery } from '../schemas/user-list.schema';
 
 export class UserRepository {
   private prisma: PrismaClient;
@@ -158,19 +160,53 @@ export class UserRepository {
     });
   }
 
-  async listEmployees() {
-    return this.prisma.user.findMany({
-      where: { role: 'USER', deletedAt: null },
-      orderBy: { fullName: 'asc' },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        role: true,
-        isActive: true,
-        createdAt: true,
-      },
-    });
+  async listEmployees(query: UserListQuery) {
+    const where: Prisma.UserWhereInput = { deletedAt: null };
+    if (query.role !== 'ALL') {
+      where.role = query.role;
+    }
+    if (query.isActive !== undefined) {
+      where.isActive = query.isActive;
+    }
+    if (query.search) {
+      where.OR = [
+        { fullName: { contains: query.search, mode: 'insensitive' } },
+        { email: { contains: query.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const primaryOrderBy: Prisma.UserOrderByWithRelationInput =
+      query.sort === 'fullName'
+        ? { fullName: query.order }
+        : query.sort === 'email'
+          ? { email: query.order }
+          : query.sort === 'isActive'
+            ? { isActive: query.order }
+            : { createdAt: query.order };
+    const orderBy: Prisma.UserOrderByWithRelationInput[] = [primaryOrderBy, { id: 'asc' }];
+    const pagination = buildPagination(query.page, query.limit, orderBy);
+    const [employees, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        orderBy: pagination.orderBy,
+        skip: pagination.skip,
+        take: pagination.take,
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+          isActive: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    return {
+      data: employees,
+      pagination: buildPaginationMeta(query.page, query.limit, total),
+    };
   }
 
   async getEmployeeDetails(userId: string, year: number) {

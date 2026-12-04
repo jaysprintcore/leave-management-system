@@ -2,6 +2,8 @@ import { unifiedResponse } from 'uni-response';
 
 import { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { HttpError } from '../../utils/http-error';
+import { buildPagination, buildPaginationMeta } from '../../utils/pagination.util';
+import { type LeaveListQuery } from './leave-list.schema';
 
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
@@ -9,6 +11,7 @@ type LeaveInput = {
   startDate: string;
   endDate: string;
   reason: string;
+  dayType?: 'FULL' | 'HALF_FIRST' | 'HALF_SECOND';
 };
 
 function toUtcDate(value: string): Date {
@@ -53,24 +56,71 @@ function countWorkingDays(startDate: Date, endDate: Date, holidayDates: Set<stri
 export class LeaveService {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async listRequests(userId: string, role: string) {
-    const where =
-      role === 'ADMIN'
-        ? {
-            status: 'PENDING' as const,
-            deletedAt: null,
-            userId: { not: userId },
-          }
-        : { userId, deletedAt: null };
-    const requests = await this.prisma.leaveRequest.findMany({
-      where,
-      include: {
-        user: { select: { id: true, fullName: true, email: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+  async listRequests(userId: string, role: string, query: LeaveListQuery) {
+    if (role !== 'ADMIN' && query.employeeId) {
+      throw new HttpError(403, 'Only administrators can filter requests by employee');
+    }
+    if (role === 'ADMIN' && query.employeeId === userId) {
+      throw new HttpError(400, 'Administrators cannot filter approvals to their own requests');
+    }
 
-    return unifiedResponse(
+    const where: Prisma.LeaveRequestWhereInput = { deletedAt: null };
+    if (role === 'ADMIN') {
+      where.userId = query.employeeId ? query.employeeId : { not: userId };
+      const status = query.status ?? 'PENDING';
+      if (status !== 'ALL') {
+        where.status = status;
+      }
+    } else {
+      where.userId = userId;
+      if (query.status && query.status !== 'ALL') {
+        where.status = query.status;
+      }
+    }
+
+    const dateFilters: Prisma.LeaveRequestWhereInput[] = [];
+    if (query.year !== undefined) {
+      dateFilters.push({
+        startDate: { lte: toUtcDate(`${query.year}-12-31`) },
+        endDate: { gte: toUtcDate(`${query.year}-01-01`) },
+      });
+    }
+    if (query.startDate) {
+      dateFilters.push({ endDate: { gte: toUtcDate(query.startDate) } });
+    }
+    if (query.endDate) {
+      dateFilters.push({ startDate: { lte: toUtcDate(query.endDate) } });
+    }
+    if (dateFilters.length > 0) {
+      where.AND = dateFilters;
+    }
+
+    const primaryOrderBy: Prisma.LeaveRequestOrderByWithRelationInput =
+      query.sort === 'createdAt'
+        ? { createdAt: query.order }
+        : query.sort === 'startDate'
+          ? { startDate: query.order }
+          : query.sort === 'endDate'
+            ? { endDate: query.order }
+            : query.sort === 'status'
+              ? { status: query.order }
+              : { days: query.order };
+    const orderBy: Prisma.LeaveRequestOrderByWithRelationInput[] = [primaryOrderBy, { id: 'asc' }];
+    const pagination = buildPagination(query.page, query.limit, orderBy);
+    const [requests, total] = await Promise.all([
+      this.prisma.leaveRequest.findMany({
+        where,
+        include: {
+          user: { select: { id: true, fullName: true, email: true } },
+        },
+        orderBy: pagination.orderBy,
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+      this.prisma.leaveRequest.count({ where }),
+    ]);
+
+    const response = unifiedResponse(
       true,
       'Leave requests found',
       requests.map(request => ({
@@ -78,6 +128,11 @@ export class LeaveService {
         days: request.days.toNumber(),
       })),
     );
+
+    return {
+      ...response,
+      pagination: buildPaginationMeta(query.page, query.limit, total),
+    };
   }
 
   async getBalance(userId: string, year: number) {
@@ -103,10 +158,14 @@ export class LeaveService {
   async submitRequest(userId: string, input: LeaveInput) {
     const startDate = toUtcDate(input.startDate);
     const endDate = toUtcDate(input.endDate);
+    const dayType = input.dayType ?? 'FULL';
     const year = startDate.getUTCFullYear();
 
     if (year !== endDate.getUTCFullYear()) {
       throw new HttpError(400, 'Leave dates must be within the same year');
+    }
+    if (dayType !== 'FULL' && startDate.getTime() !== endDate.getTime()) {
+      throw new HttpError(400, 'Half-day leave must be for a single date');
     }
 
     const result = await this.prisma.$transaction(async tx => {
@@ -149,12 +208,13 @@ export class LeaveService {
       const holidayDates = new Set(
         holidays.map(holiday => holiday.date.toISOString().slice(0, 10)),
       );
-      const days = countWorkingDays(startDate, endDate, holidayDates);
-      if (days === 0) {
+      const workingDays = countWorkingDays(startDate, endDate, holidayDates);
+      if (workingDays === 0) {
         throw new HttpError(400, 'The selected dates contain no working days');
       }
+      const days = dayType === 'FULL' ? new Prisma.Decimal(workingDays) : new Prisma.Decimal('0.5');
 
-      const overlap = await tx.leaveRequest.findFirst({
+      const overlappingRequests = await tx.leaveRequest.findMany({
         where: {
           userId,
           deletedAt: null,
@@ -162,13 +222,19 @@ export class LeaveService {
           startDate: { lte: endDate },
           endDate: { gte: startDate },
         },
-        select: { id: true },
+        select: { dayType: true },
+      });
+      const overlap = overlappingRequests.some(request => {
+        if (dayType === 'FULL' || request.dayType === 'FULL') {
+          return true;
+        }
+        return request.dayType === dayType;
       });
       if (overlap) {
         throw new HttpError(409, 'Leave dates overlap an existing pending or approved request');
       }
 
-      if (balance.closingBalance.toNumber() < days) {
+      if (balance.closingBalance.lessThan(days)) {
         throw new HttpError(409, 'Insufficient available leave balance');
       }
 
@@ -178,6 +244,7 @@ export class LeaveService {
           balanceId: balance.id,
           startDate,
           endDate,
+          dayType,
           days,
           reason: input.reason,
         },
@@ -201,7 +268,7 @@ export class LeaveService {
           actorId: userId,
           type: 'REQUEST_SUBMITTED',
           pendingChange: days,
-          closingBalanceChange: -days,
+          closingBalanceChange: days.negated(),
         },
       });
 
@@ -215,7 +282,8 @@ export class LeaveService {
             status: 'PENDING',
             startDate: input.startDate,
             endDate: input.endDate,
-            days,
+            dayType,
+            days: days.toNumber(),
             reason: input.reason,
           },
         },
@@ -278,7 +346,7 @@ export class LeaveService {
         throw new HttpError(404, 'Leave balance not found');
       }
 
-      const days = currentRequest.days.toNumber();
+      const days = currentRequest.days;
       const updatedRequest = await tx.leaveRequest.update({
         where: { id: currentRequest.id },
         data: { status: 'CANCELLED' },
@@ -300,7 +368,7 @@ export class LeaveService {
           leaveRequestId: currentRequest.id,
           actorId: userId,
           type: 'REQUEST_CANCELLED',
-          pendingChange: -days,
+          pendingChange: days.negated(),
           closingBalanceChange: days,
         },
       });
@@ -393,7 +461,7 @@ export class LeaveService {
         throw new HttpError(404, 'Leave balance not found');
       }
 
-      const days = currentRequest.days.toNumber();
+      const days = currentRequest.days;
       const updatedRequest = await tx.leaveRequest.update({
         where: { id: currentRequest.id },
         data:
@@ -423,9 +491,9 @@ export class LeaveService {
           leaveRequestId: currentRequest.id,
           actorId,
           type: approved ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
-          usedChange: approved ? days : 0,
-          pendingChange: -days,
-          closingBalanceChange: approved ? 0 : days,
+          usedChange: approved ? days : new Prisma.Decimal(0),
+          pendingChange: days.negated(),
+          closingBalanceChange: approved ? new Prisma.Decimal(0) : days,
         },
       });
       await tx.auditLog.create({
