@@ -10,8 +10,8 @@ export type LeaveListSort =
 export interface LeaveListQuery {
   page: number;
   limit: number;
-  sort: LeaveListSort;
-  order: 'asc' | 'desc';
+  sort?: LeaveListSort;
+  order?: 'asc' | 'desc';
   status?: LeaveStatus | 'ALL';
   startDate?: string;
   endDate?: string;

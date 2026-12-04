@@ -19,11 +19,11 @@ import {
   type CreateEmployeeInput,
   type Employee,
   type EmployeeListQuery,
-  type EmployeeListSort,
   type LeaveSettings,
 } from '@/features/admin/types/admin';
 import { createEmployeeSchema } from '@/features/admin/validation/create-employee-schema';
 import { leaveSettingsSchema } from '@/features/admin/validation/leave-settings-schema';
+import useDebounce from '@/hooks/use-debounce';
 
 function formatCreatedAt(value: string): string {
   return new Date(value).toLocaleDateString();
@@ -122,18 +122,16 @@ export default function AdminUsersPage() {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search.trim(), 300);
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [isActive, setIsActive] = useState('');
   const [role, setRole] = useState<EmployeeListQuery['role']>('USER');
-  const [sort, setSort] = useState<EmployeeListSort>('createdAt');
-  const [order, setOrder] = useState<'asc' | 'desc'>('desc');
   const employeeQuery: EmployeeListQuery = {
     page,
     limit,
-    search: search.trim() || undefined,
+    search: appliedSearch || undefined,
     isActive: isActive === '' ? undefined : isActive === 'true',
     role,
-    sort,
-    order,
   };
   const employeesQuery = useEmployeesQuery(employeeQuery);
   const createMutation = useCreateEmployeeMutation();
@@ -164,6 +162,11 @@ export default function AdminUsersPage() {
       resetSettings(leaveSettingsQuery.data);
     }
   }, [leaveSettingsQuery.data, resetSettings]);
+
+  useEffect(() => {
+    setAppliedSearch(debouncedSearch);
+    setPage(1);
+  }, [debouncedSearch]);
 
   const onSubmit: SubmitHandler<CreateEmployeeInput> = (values) => {
     createMutation.mutate(values, {
@@ -368,9 +371,7 @@ export default function AdminUsersPage() {
             Search
             <input
               className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-              onChange={(event) =>
-                changeFilter(() => setSearch(event.target.value))
-              }
+              onChange={(event) => setSearch(event.target.value)}
               placeholder="Name or email"
               type="search"
               value={search}
@@ -404,38 +405,6 @@ export default function AdminUsersPage() {
               <option value="">All statuses</option>
               <option value="true">Active</option>
               <option value="false">Inactive</option>
-            </select>
-          </label>
-          <label className="text-sm text-slate-700">
-            Sort
-            <select
-              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-              onChange={(event) =>
-                changeFilter(() =>
-                  setSort(event.target.value as EmployeeListSort)
-                )
-              }
-              value={sort}
-            >
-              <option value="createdAt">Created</option>
-              <option value="fullName">Name</option>
-              <option value="email">Email</option>
-              <option value="isActive">Status</option>
-            </select>
-          </label>
-          <label className="text-sm text-slate-700">
-            Order
-            <select
-              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-              onChange={(event) =>
-                changeFilter(() =>
-                  setOrder(event.target.value as 'asc' | 'desc')
-                )
-              }
-              value={order}
-            >
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
             </select>
           </label>
         </div>

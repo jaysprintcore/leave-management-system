@@ -8,7 +8,6 @@ import {
 import { useLeaveRequestsQuery } from '@/features/leave/hooks/use-leave-queries';
 import {
   type LeaveListQuery,
-  type LeaveListSort,
   type LeaveRequest,
   type LeaveStatus,
 } from '@/features/leave/types/leave';
@@ -17,20 +16,10 @@ export default function AdminApprovalsPage() {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [status, setStatus] = useState<LeaveStatus | 'ALL'>('PENDING');
-  const [year, setYear] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [sort, setSort] = useState<LeaveListSort>('createdAt');
-  const [order, setOrder] = useState<'asc' | 'desc'>('desc');
   const query: LeaveListQuery = {
     page,
     limit,
-    sort,
-    order,
     status,
-    year: year ? Number(year) : undefined,
-    startDate: startDate || undefined,
-    endDate: endDate || undefined,
   };
   const requestsQuery = useLeaveRequestsQuery(query);
   const approveMutation = useApproveLeaveMutation();
@@ -102,70 +91,6 @@ export default function AdminApprovalsPage() {
             <option value="APPROVED">Approved</option>
             <option value="REJECTED">Rejected</option>
             <option value="CANCELLED">Cancelled</option>
-          </select>
-        </label>
-        <label className="text-sm text-slate-700">
-          Year
-          <input
-            className="ml-2 w-24 rounded-md border border-slate-300 px-2 py-1.5"
-            max="9999"
-            min="1900"
-            onChange={(event) =>
-              changeFilter(() => setYear(event.target.value))
-            }
-            type="number"
-            value={year}
-          />
-        </label>
-        <label className="text-sm text-slate-700">
-          From
-          <input
-            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-            onChange={(event) =>
-              changeFilter(() => setStartDate(event.target.value))
-            }
-            type="date"
-            value={startDate}
-          />
-        </label>
-        <label className="text-sm text-slate-700">
-          Through
-          <input
-            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-            onChange={(event) =>
-              changeFilter(() => setEndDate(event.target.value))
-            }
-            type="date"
-            value={endDate}
-          />
-        </label>
-        <label className="text-sm text-slate-700">
-          Sort
-          <select
-            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-            onChange={(event) =>
-              changeFilter(() => setSort(event.target.value as LeaveListSort))
-            }
-            value={sort}
-          >
-            <option value="createdAt">Submitted</option>
-            <option value="startDate">Start date</option>
-            <option value="endDate">End date</option>
-            <option value="status">Status</option>
-            <option value="days">Days</option>
-          </select>
-        </label>
-        <label className="text-sm text-slate-700">
-          Order
-          <select
-            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-            onChange={(event) =>
-              changeFilter(() => setOrder(event.target.value as 'asc' | 'desc'))
-            }
-            value={order}
-          >
-            <option value="desc">Newest first</option>
-            <option value="asc">Oldest first</option>
           </select>
         </label>
       </div>
