@@ -1,9 +1,10 @@
+import { createHash } from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { unifiedResponse } from 'uni-response';
 
 import { RATE_LIMIT } from '../constants/config.constants';
-import { ERROR } from '../constants/messages';
+import { ERROR, PASSWORD_RESET_REQUEST_MESSAGE } from '../constants/messages';
 
 // General limiter applied to all routes.
 const rateLimiter = rateLimit({
@@ -20,6 +21,30 @@ const authRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: unifiedResponse(false, 'Too many attempts, please try again later'),
+});
+
+const forgotPasswordStrictRateLimiter = rateLimit({
+  windowMs: RATE_LIMIT.AUTH_WINDOW_MS,
+  max: RATE_LIMIT.AUTH_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req: Request, res: Response) => {
+    res.status(200).json(unifiedResponse(true, PASSWORD_RESET_REQUEST_MESSAGE));
+  },
+});
+
+const passwordResetEmailRateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  standardHeaders: false,
+  legacyHeaders: false,
+  keyGenerator: req => {
+    const email = (req.body as { email: string }).email;
+    return createHash('sha256').update(email).digest('hex');
+  },
+  handler: (_req: Request, res: Response) => {
+    res.status(200).json(unifiedResponse(true, PASSWORD_RESET_REQUEST_MESSAGE));
+  },
 });
 
 // Middleware to check host whitelist
@@ -53,4 +78,10 @@ const hostWhitelist = (allowedUrls: string[]) => {
   };
 };
 
-export { authRateLimiter, hostWhitelist, rateLimiter };
+export {
+  authRateLimiter,
+  forgotPasswordStrictRateLimiter,
+  hostWhitelist,
+  passwordResetEmailRateLimiter,
+  rateLimiter,
+};

@@ -16,7 +16,7 @@ const emailSchema = z
   .transform(email => email.toLowerCase());
 
 // Reusable password schema
-const passwordSchema = z
+export const passwordSchema = z
   .string()
   .min(8, { message: minLengthErrorMessage })
   .max(20, { message: maxLengthErrorMessage })
@@ -45,6 +45,27 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().nonempty({ message: 'Password is required' }),
+});
+
+export const forgotPasswordSchema = z
+  .object({
+    email: z
+      .string()
+      .trim()
+      .email({ message: 'Invalid email format' })
+      .transform(email => email.toLowerCase()),
+  })
+  .strict();
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(1),
+    password: passwordSchema,
+  })
+  .strict();
+
+export const validateResetPasswordQuerySchema = z.object({
+  token: z.string().min(1),
 });
 
 export const createEmployeeSchema = z.object({

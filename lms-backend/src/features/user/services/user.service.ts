@@ -1,6 +1,8 @@
 import bcrypt from 'bcrypt';
+import { createHash, randomBytes } from 'crypto';
 import { unifiedResponse } from 'uni-response';
 
+import { env } from '../../../config/env-config';
 import { BCRYPT_SALT_ROUNDS } from '../../../constants/config.constants';
 import { ERROR, SUCCESS } from '../../../constants/messages';
 import { generateToken } from '../../../utils/generate-token.util';
@@ -8,9 +10,13 @@ import { HttpError } from '../../../utils/http-error';
 import { UserRepository } from '../repositories/user.repository';
 import { type UserListQuery } from '../schemas/user-list.schema';
 import { CreateEmployeeInputTypes, LoginInputTypes, RegisterInputTypes } from '../types/user.types';
+import { PasswordResetMailService } from './password-reset-mail.service';
 
 export class UserService {
-  constructor(private readonly userRepository: UserRepository) {}
+  constructor(
+    private readonly userRepository: UserRepository,
+    private readonly passwordResetMailService: PasswordResetMailService,
+  ) {}
 
   async heartbeat() {
     return unifiedResponse(true, 'Ok, From user');
@@ -49,6 +55,70 @@ export class UserService {
 
     const token = generateToken(newUser.id, newUser.role);
     return unifiedResponse(true, SUCCESS.REGISTRATION_SUCCESSFUL, { token });
+  }
+
+  async requestPasswordReset(
+    email: string,
+    request: { ip: string | null; userAgent: string | null },
+  ): Promise<void> {
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + env.PASSWORD_RESET_TOKEN_TTL_MINUTES * 60 * 1000);
+    const user = await this.userRepository.createPasswordResetToken(
+      email,
+      tokenHash,
+      expiresAt,
+      request.ip,
+      request.userAgent,
+    );
+
+    if (!user) {
+      return;
+    }
+
+    const frontendUrl = new URL('/reset-password', env.FRONTEND_URL ?? 'http://localhost:5173');
+    frontendUrl.searchParams.set('token', rawToken);
+
+    await this.passwordResetMailService.sendPasswordResetEmail({
+      email: user.email,
+      fullName: user.fullName,
+      resetLink: frontendUrl.toString(),
+      expiresInMinutes: env.PASSWORD_RESET_TOKEN_TTL_MINUTES,
+    });
+  }
+
+  async validatePasswordResetToken(token: string) {
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const valid = await this.userRepository.isPasswordResetTokenValid(tokenHash, new Date());
+    return unifiedResponse(true, 'Reset link validation complete', { valid });
+  }
+
+  async resetPassword(token: string, password: string) {
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const now = new Date();
+    const candidate = await this.userRepository.findPasswordResetCandidate(tokenHash, now);
+    if (!candidate) {
+      throw new HttpError(400, 'Invalid or expired reset link');
+    }
+
+    if (
+      candidate.user.passwordHash &&
+      (await bcrypt.compare(password, candidate.user.passwordHash))
+    ) {
+      throw new HttpError(400, 'New password must differ from your current password');
+    }
+
+    const passwordHash = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
+    await this.userRepository.completePasswordReset({
+      tokenId: candidate.id,
+      userId: candidate.userId,
+      previousPasswordHash: candidate.user.passwordHash,
+      passwordHash,
+      now,
+    });
+
+    return unifiedResponse(true, 'Password changed');
   }
 
   async getProfile(userId: string) {

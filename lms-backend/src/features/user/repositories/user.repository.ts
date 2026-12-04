@@ -25,6 +25,152 @@ export class UserRepository {
     });
   }
 
+  async createPasswordResetToken(
+    email: string,
+    tokenHash: string,
+    expiresAt: Date,
+    requestIp: string | null,
+    userAgent: string | null,
+  ) {
+    return this.prisma.$transaction(async tx => {
+      const user = await tx.user.findFirst({
+        where: {
+          email: { equals: email, mode: 'insensitive' },
+          isActive: true,
+          deletedAt: null,
+        },
+        select: { id: true, email: true, fullName: true },
+      });
+
+      if (!user) {
+        return null;
+      }
+
+      await tx.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      await tx.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          expiresAt,
+          requestIp,
+          userAgent,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: user.id,
+          entityType: 'USER',
+          entityId: user.id,
+          action: 'PASSWORD_RESET_REQUESTED',
+          newValue: { expiresAt: expiresAt.toISOString() },
+        },
+      });
+
+      return user;
+    });
+  }
+
+  async findPasswordResetCandidate(tokenHash: string, now: Date) {
+    return this.prisma.passwordResetToken.findFirst({
+      where: {
+        tokenHash,
+        usedAt: null,
+        expiresAt: { gt: now },
+        user: { isActive: true, deletedAt: null },
+      },
+      select: {
+        id: true,
+        userId: true,
+        user: {
+          select: { id: true, passwordHash: true },
+        },
+      },
+    });
+  }
+
+  async isPasswordResetTokenValid(tokenHash: string, now: Date): Promise<boolean> {
+    const token = await this.prisma.passwordResetToken.findFirst({
+      where: {
+        tokenHash,
+        usedAt: null,
+        expiresAt: { gt: now },
+        user: { isActive: true, deletedAt: null },
+      },
+      select: { id: true },
+    });
+
+    return token !== null;
+  }
+
+  async completePasswordReset(input: {
+    tokenId: string;
+    userId: string;
+    previousPasswordHash: string | null;
+    passwordHash: string;
+    now: Date;
+  }): Promise<void> {
+    await this.prisma.$transaction(async tx => {
+      const [activeUser] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "users"
+        WHERE "id" = ${input.userId} AND "is_active" = true AND "deleted_at" IS NULL
+        FOR UPDATE
+      `;
+      if (!activeUser) {
+        throw new HttpError(400, 'Invalid or expired reset link');
+      }
+
+      const consumedToken = await tx.passwordResetToken.updateMany({
+        where: {
+          id: input.tokenId,
+          userId: input.userId,
+          usedAt: null,
+          expiresAt: { gt: input.now },
+        },
+        data: { usedAt: input.now },
+      });
+      if (consumedToken.count !== 1) {
+        throw new HttpError(400, 'Invalid or expired reset link');
+      }
+
+      const updatedUser = await tx.user.updateMany({
+        where: {
+          id: input.userId,
+          isActive: true,
+          deletedAt: null,
+          passwordHash: input.previousPasswordHash,
+        },
+        data: {
+          passwordHash: input.passwordHash,
+          passwordChangedAt: input.now,
+        },
+      });
+      if (updatedUser.count !== 1) {
+        throw new HttpError(400, 'Invalid or expired reset link');
+      }
+
+      await tx.passwordResetToken.updateMany({
+        where: { userId: input.userId, usedAt: null },
+        data: { usedAt: input.now },
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: input.userId, revokedAt: null, deletedAt: null },
+        data: { revokedAt: input.now },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: input.userId,
+          entityType: 'USER',
+          entityId: input.userId,
+          action: 'PASSWORD_RESET_COMPLETED',
+          newValue: { passwordChangedAt: input.now.toISOString() },
+        },
+      });
+    });
+  }
+
   async findUserById(userId: string) {
     return this.prisma.user.findFirst({
       where: { id: userId, isActive: true, deletedAt: null },

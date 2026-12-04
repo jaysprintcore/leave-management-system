@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { unifiedResponse } from 'uni-response';
 
-import { ERROR } from '../../../constants/messages';
+import { ERROR, PASSWORD_RESET_REQUEST_MESSAGE } from '../../../constants/messages';
 import { type UserListQuery } from '../schemas/user-list.schema';
 import { UserService } from '../services/user.service';
 import {
@@ -50,6 +50,55 @@ export class UserController {
       const registerInputObj: RegisterInputTypes = req.body;
       const result = await this.userService.register(registerInputObj);
       res.status(result.success ? 201 : 400).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  forgotPassword = async (
+    req: Request<{}, {}, { email: string }>,
+    res: Response,
+  ): Promise<void> => {
+    res.status(200).json(unifiedResponse(true, PASSWORD_RESET_REQUEST_MESSAGE));
+
+    setImmediate(() => {
+      void this.userService
+        .requestPasswordReset(req.body.email, {
+          ip: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null,
+        })
+        .catch((error: unknown) => {
+          req.log.error(
+            { errorType: error instanceof Error ? error.name : 'UnknownError' },
+            'Password reset request processing failed',
+          );
+        });
+    });
+  };
+
+  validateResetPassword = async (
+    req: Request<{}, {}, {}, { token: string }>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    try {
+      const result = await this.userService.validatePasswordResetToken(req.query.token);
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  resetPassword = async (
+    req: Request<{}, {}, { token: string; password: string }>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    try {
+      const result = await this.userService.resetPassword(req.body.token, req.body.password);
+      res.status(200).json(result);
     } catch (error) {
       next(error);
     }

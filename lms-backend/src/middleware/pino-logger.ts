@@ -19,6 +19,15 @@ declare global {
 const logDir = join(__dirname, '..', 'logs');
 const logFile = join(logDir, 'app.log');
 
+function safeRequestUrl(url: string | undefined): string | undefined {
+  if (!url) {
+    return url;
+  }
+
+  const path = url.split('?')[0];
+  return path.endsWith('/reset-password/validate') ? path : url;
+}
+
 // Ensure log directory exists synchronously or asynchronously
 (async () => {
   try {
@@ -67,14 +76,20 @@ export const logger = pino({
 // Attaches `req.log` (a child logger with request-scoped bindings) to every request.
 export const pinoLogger = pinoHttp({
   logger,
+  serializers: {
+    req: req => ({
+      ...pino.stdSerializers.req(req),
+      url: safeRequestUrl(req.url),
+    }),
+  },
   // Generate UUID for each request using crypto
   genReqId: (req: Request) => randomUUID(),
   // Custom success message with req.id
   customSuccessMessage: (req: Request, res: Response) => {
-    return `${req.method} ${req.url} [reqId: ${req.id}] completed`;
+    return `${req.method} ${safeRequestUrl(req.url)} [reqId: ${req.id}] completed`;
   },
   // Custom error message with req.id
   customErrorMessage: (req: Request, res: Response, err: Error) => {
-    return `${req.method} ${req.url} [reqId: ${req.id}] failed with ${err.message}`;
+    return `${req.method} ${safeRequestUrl(req.url)} [reqId: ${req.id}] failed with ${err.message}`;
   },
 });

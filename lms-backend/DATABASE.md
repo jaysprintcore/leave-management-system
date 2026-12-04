@@ -29,6 +29,28 @@ All tables have `created_at`, `updated_at`, and nullable `deleted_at` columns. L
 
 The first migration creates the original starter's `User` and `Roles` tables. The LMS migration renames and transforms those tables into `users`, preserving IDs, email addresses, password hashes, active state, and recognized admin roles, then creates the seven leave-management tables. A later migration adds and initializes the admin-managed leave policy. Apply the migrations in order; do not edit an already-applied migration.
 
+The `20261204140000_password_reset` migration adds nullable
+`users.password_changed_at` and the `password_reset_tokens` table without
+changing existing rows. On an existing database, back it up and run
+`npx prisma migrate deploy` followed by `npx prisma generate` from
+`lms-backend`. To roll back, first confirm no password-reset token records need
+preserving, run
+`prisma/migrations/20261204140000_password_reset/rollback.sql`, then mark the
+migration rolled back with
+`npx prisma migrate resolve --rolled-back 20261204140000_password_reset`.
+
+Configure `FRONTEND_URL` and `PASSWORD_RESET_TOKEN_TTL_MINUTES` in the backend
+environment. SMTP values may be omitted in development, where the link is
+printed to the backend console. Gmail OAuth2 uses `SMTP_HOST=smtp.gmail.com`,
+`SMTP_PORT=587`, `SMTP_USER`, `SMTP_OAUTH_CLIENT_ID`,
+`SMTP_OAUTH_CLIENT_SECRET`, and `SMTP_OAUTH_REFRESH_TOKEN`; Nodemailer uses the
+refresh token to obtain access tokens. The alternative `SMTP_PASS` setting is
+supported for SMTP providers that use password authentication. Production
+requires the SMTP host, port, user, sender, and `FRONTEND_URL`, plus either
+`SMTP_PASS` or all three OAuth2 settings. Keep OAuth client secrets and refresh
+tokens in the ignored `.env.dev` or your production secret manager; do not
+commit them.
+
 The `20261204113000_half_day_pagination` migration adds `leave_requests.day_type`
 with `FULL` as the default for existing rows, enforces half-day date/day-count
 checks, and adds indexes used by list queries. For an existing database, back
@@ -50,6 +72,7 @@ Before seeding, set `ADMIN_FULL_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in yo
 - Each leave request has a day type. `HALF_FIRST` and `HALF_SECOND` must use one date and exactly `0.5` days; all request days must be positive.
 - A balance's closing value must equal `openingBalance + quota - used - pending`.
 - The singleton leave policy stores the default annual quota; changing it does not alter existing balances.
+- Password reset tokens store only SHA-256 hashes, expire after a configurable interval, and are single-use.
 
 The active-only unique indexes use PostgreSQL partial indexes and are defined in the SQL migration because Prisma's schema does not describe those predicates. Keep those migration indexes in sync if you change the related models.
 
@@ -76,3 +99,11 @@ List responses keep the existing success/message/data shape and add top-level
 descending; limits must be 1–100 and sort fields are endpoint-whitelisted.
 
 Holiday records must currently be populated directly in the database. Holiday administration, quota changes, and yearly rollover APIs are not implemented yet.
+
+Password reset uses `/v1/users/forgot-password`,
+`/v1/users/reset-password/validate`, and `/v1/users/reset-password`. SMTP
+configuration is optional outside production; development prints reset links
+to the backend console when SMTP is not configured. Production requires SMTP
+settings and `FRONTEND_URL`. Run old token cleanup manually or from cron with
+`npm run cleanup:password-reset-tokens`; it removes expired tokens and used
+tokens older than seven days.

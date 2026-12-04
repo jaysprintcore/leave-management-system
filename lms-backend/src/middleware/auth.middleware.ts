@@ -12,6 +12,7 @@ const prisma = PrismaService.getInstance().client;
 // AuthPayload interface
 interface AuthPayload {
   userId: string;
+  iat?: number;
 }
 
 // Augment the Express Request object to include custom properties
@@ -52,7 +53,10 @@ class AuthService {
       if (typeof decoded === 'string' || typeof decoded.userId !== 'string') {
         throw new Error('Invalid token payload');
       }
-      decodedToken = { userId: decoded.userId };
+      decodedToken = {
+        userId: decoded.userId,
+        iat: typeof decoded.iat === 'number' ? decoded.iat : undefined,
+      };
     } catch {
       res.status(401).json(unifiedResponse(false, 'Invalid token'));
       return;
@@ -65,11 +69,20 @@ class AuthService {
           isActive: true,
           deletedAt: null,
         },
-        select: { id: true, role: true },
+        select: { id: true, role: true, passwordChangedAt: true },
       });
 
       if (!user) {
         res.status(401).json(unifiedResponse(false, 'User account is inactive'));
+        return;
+      }
+
+      if (
+        user.passwordChangedAt &&
+        (decodedToken.iat === undefined ||
+          decodedToken.iat * 1000 < user.passwordChangedAt.getTime())
+      ) {
+        res.status(401).json(unifiedResponse(false, 'Session expired. Please sign in again.'));
         return;
       }
 

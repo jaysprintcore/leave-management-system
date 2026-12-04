@@ -2,7 +2,11 @@ import { Router } from 'express';
 
 import { PrismaService } from '../../../config/prisma.config';
 import { auth, checkUserRole } from '../../../middleware/auth.middleware';
-import { authRateLimiter } from '../../../middleware/security.middleware';
+import {
+  authRateLimiter,
+  forgotPasswordStrictRateLimiter,
+  passwordResetEmailRateLimiter,
+} from '../../../middleware/security.middleware';
 import {
   validateParams,
   validateQuery,
@@ -12,20 +16,24 @@ import { UserController } from '../controllers/user.controller';
 import { UserRepository } from '../repositories/user.repository';
 import {
   createEmployeeSchema,
+  forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
   updateEmployeeStatusSchema,
   updateLeaveSettingsSchema,
   userIdParamSchema,
+  validateResetPasswordQuerySchema,
 } from '../schemas/user.schema';
 import { userListQuerySchema } from '../schemas/user-list.schema';
+import { PasswordResetMailService } from '../services/password-reset-mail.service';
 import { UserService } from '../services/user.service';
 
 // Dependency Injection
 const prismaService = PrismaService.getInstance();
 const prisma = prismaService.client; // Get the PrismaClient instance
 const userRepository = new UserRepository(prisma);
-const userService = new UserService(userRepository);
+const userService = new UserService(userRepository, new PasswordResetMailService());
 const userController = new UserController(userService);
 
 const router = Router();
@@ -33,6 +41,25 @@ const router = Router();
 router.get('/', userController.heartbeat);
 router.post('/register', authRateLimiter, validateRequest(registerSchema), userController.register);
 router.post('/login', authRateLimiter, validateRequest(loginSchema), userController.login);
+router.post(
+  '/forgot-password',
+  forgotPasswordStrictRateLimiter,
+  validateRequest(forgotPasswordSchema),
+  passwordResetEmailRateLimiter,
+  userController.forgotPassword,
+);
+router.get(
+  '/reset-password/validate',
+  authRateLimiter,
+  validateQuery(validateResetPasswordQuerySchema),
+  userController.validateResetPassword,
+);
+router.post(
+  '/reset-password',
+  authRateLimiter,
+  validateRequest(resetPasswordSchema),
+  userController.resetPassword,
+);
 
 router.get('/profile', auth, userController.getProfile);
 router.get(

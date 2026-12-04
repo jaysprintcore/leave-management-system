@@ -22,3 +22,6 @@ export const ERROR = {
   ROUTE_NOT_FOUND: 'Route not found or wrong API method',
   UNAUTHORIZED: 'Unauthorized',
 };
+
+export const PASSWORD_RESET_REQUEST_MESSAGE =
+  'If this email is registered, a password reset link has been sent.';
