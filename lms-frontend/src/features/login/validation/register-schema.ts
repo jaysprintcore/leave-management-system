@@ -1,6 +1,6 @@
 import * as yup from 'yup';
 
-const passwordSchema = yup
+export const passwordSchema = yup
   .string()
   .min(8, 'Password must be at least 8 characters')
   .max(20, 'Password must be no more than 20 characters')

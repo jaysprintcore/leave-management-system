@@ -8,6 +8,24 @@ export interface RegisterCredentials extends LoginCredentials {
   password2: string;
 }
 
+export interface ForgotPasswordInput {
+  email: string;
+}
+
+export interface ResetPasswordInput {
+  token: string;
+  password: string;
+}
+
+export interface ResetPasswordFormInput {
+  password: string;
+  confirmPassword: string;
+}
+
+export interface ResetPasswordValidation {
+  valid: boolean;
+}
+
 export interface AuthTokenResponse {
   token: string;
 }

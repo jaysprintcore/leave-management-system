@@ -1,12 +1,15 @@
 import { api } from '@/lib/api';
 import { requireApiData } from '@/lib/api-response';
-import { type ApiResponse } from '@/types/api';
+import { ApiError, type ApiResponse } from '@/types/api';
 import { useAuthStore } from '@/store/auth-store';
 
 import {
   type AuthTokenResponse,
   type AuthUser,
+  type ForgotPasswordInput,
   type LoginCredentials,
+  type ResetPasswordInput,
+  type ResetPasswordValidation,
   type RegisterCredentials,
 } from '../types/auth';
 
@@ -32,6 +35,39 @@ export async function register(
     }
   );
   return requireApiData(response, 'Unable to create your account.');
+}
+
+export async function forgotPassword(
+  input: ForgotPasswordInput
+): Promise<void> {
+  const { data: response } = await api.post<ApiResponse<null>>(
+    '/users/forgot-password',
+    input
+  );
+  if (!response.success) {
+    throw new ApiError(
+      response.message || 'Unable to send password reset email.'
+    );
+  }
+}
+
+export async function validateResetPasswordToken(
+  token: string
+): Promise<ResetPasswordValidation> {
+  const { data: response } = await api.get<
+    ApiResponse<ResetPasswordValidation>
+  >('/users/reset-password/validate', { params: { token } });
+  return requireApiData(response, 'Unable to validate reset link.');
+}
+
+export async function resetPassword(input: ResetPasswordInput): Promise<void> {
+  const { data: response } = await api.post<ApiResponse<null>>(
+    '/users/reset-password',
+    input
+  );
+  if (!response.success) {
+    throw new ApiError(response.message || 'Unable to reset password.');
+  }
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {

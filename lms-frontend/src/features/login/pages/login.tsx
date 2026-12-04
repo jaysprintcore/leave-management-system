@@ -1,5 +1,5 @@
 import { type SubmitHandler, useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { yupResolver } from '@hookform/resolvers/yup';
 
 import { useLoginMutation } from '../hooks/use-login-mutation';
@@ -7,6 +7,10 @@ import { type LoginCredentials } from '../types/auth';
 import { loginSchema } from '../validation/login-schema';
 
 export default function LoginPage() {
+  const location = useLocation();
+  const passwordResetSuccess = (
+    location.state as { passwordResetSuccess?: boolean } | null
+  )?.passwordResetSuccess;
   const {
     register,
     handleSubmit,
@@ -66,6 +70,14 @@ export default function LoginPage() {
           <p className="mt-3 text-sm leading-6 text-slate-600">
             Use your work email and password to continue.
           </p>
+          {passwordResetSuccess && (
+            <p
+              className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+              role="status"
+            >
+              Password changed. Please sign in.
+            </p>
+          )}
 
           <form
             className="mt-8 space-y-5"
@@ -122,6 +134,14 @@ export default function LoginPage() {
                   {errors.password.message}
                 </p>
               )}
+              <div className="mt-2 text-right">
+                <Link
+                  className="text-sm font-semibold text-teal-700 hover:text-teal-800"
+                  to="/forgot-password"
+                >
+                  Forgot password?
+                </Link>
+              </div>
             </div>
 
             {mutation.isError && (

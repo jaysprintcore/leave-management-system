@@ -1,7 +1,9 @@
 import { createBrowserRouter } from 'react-router-dom';
 
 import LoginPage from '@/features/login/pages/login';
+import ForgotPasswordPage from '@/features/login/pages/forgot-password';
 import RegisterPage from '@/features/login/pages/register';
+import ResetPasswordPage from '@/features/login/pages/reset-password';
 import AppLayout from '@/layouts/app-layout';
 import AdminApprovalsPage from '@/pages/admin-approvals';
 import AdminDashboardPage from '@/pages/admin-dashboard';
@@ -23,6 +25,8 @@ export const router = createBrowserRouter([
     children: [
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
     ],
   },
   {
