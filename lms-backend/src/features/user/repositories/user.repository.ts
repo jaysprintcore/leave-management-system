@@ -2,6 +2,7 @@ import { Prisma, PrismaClient } from '../../../generated/prisma/client';
 import { HttpError } from '../../../utils/http-error';
 import { buildPagination, buildPaginationMeta } from '../../../utils/pagination.util';
 import { type UserListQuery } from '../schemas/user-list.schema';
+import { type UpdateProfileInputTypes } from '../types/user.types';
 
 export class UserRepository {
   private prisma: PrismaClient;
@@ -179,7 +180,181 @@ export class UserRepository {
         fullName: true,
         email: true,
         role: true,
+        position: true,
+        experienceCategory: true,
+        profilePictureKey: true,
+        createdAt: true,
       },
+    });
+  }
+
+  async updateProfile(userId: string, input: UpdateProfileInputTypes) {
+    return this.prisma.$transaction(async tx => {
+      const current = await tx.user.findFirst({
+        where: { id: userId, isActive: true, deletedAt: null },
+        select: {
+          id: true,
+          fullName: true,
+          position: true,
+          experienceCategory: true,
+          email: true,
+          role: true,
+          profilePictureKey: true,
+          createdAt: true,
+        },
+      });
+      if (!current) {
+        throw new HttpError(404, 'User not found');
+      }
+
+      const oldValue: Record<string, string | null> = {};
+      const newValue: Record<string, string | null> = {};
+      if (input.fullName !== undefined && input.fullName !== current.fullName) {
+        oldValue.fullName = current.fullName;
+        newValue.fullName = input.fullName;
+      }
+      if (input.position !== undefined && input.position !== current.position) {
+        oldValue.position = current.position;
+        newValue.position = input.position;
+      }
+      if (
+        input.experienceCategory !== undefined &&
+        input.experienceCategory !== current.experienceCategory
+      ) {
+        oldValue.experienceCategory = current.experienceCategory;
+        newValue.experienceCategory = input.experienceCategory;
+      }
+
+      if (Object.keys(newValue).length === 0) {
+        return current;
+      }
+
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: input,
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+          position: true,
+          experienceCategory: true,
+          profilePictureKey: true,
+          createdAt: true,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: userId,
+          entityType: 'USER',
+          entityId: userId,
+          action: 'PROFILE_UPDATED',
+          oldValue,
+          newValue,
+        },
+      });
+
+      return user;
+    });
+  }
+
+  async updateProfilePictureKey(userId: string, profilePictureKey: string | null) {
+    return this.prisma.$transaction(async tx => {
+      const current = await tx.user.findFirst({
+        where: { id: userId, isActive: true, deletedAt: null },
+        select: { profilePictureKey: true },
+      });
+      if (!current) {
+        throw new HttpError(404, 'User not found');
+      }
+
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: { profilePictureKey },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          role: true,
+          position: true,
+          experienceCategory: true,
+          profilePictureKey: true,
+          createdAt: true,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: userId,
+          entityType: 'USER',
+          entityId: userId,
+          action: profilePictureKey ? 'PROFILE_PICTURE_UPDATED' : 'PROFILE_PICTURE_REMOVED',
+          oldValue: { hasProfilePicture: current.profilePictureKey !== null },
+          newValue: { hasProfilePicture: profilePictureKey !== null },
+        },
+      });
+
+      return { user, oldKey: current.profilePictureKey };
+    });
+  }
+
+  async findPasswordHash(userId: string): Promise<string | null> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, isActive: true, deletedAt: null },
+      select: { passwordHash: true },
+    });
+    if (!user) {
+      throw new HttpError(404, 'User not found');
+    }
+
+    return user.passwordHash;
+  }
+
+  async changePassword(
+    userId: string,
+    previousPasswordHash: string,
+    passwordHash: string,
+    changedAt: Date,
+  ): Promise<void> {
+    await this.prisma.$transaction(async tx => {
+      const [activeUser] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "users"
+        WHERE "id" = ${userId} AND "is_active" = true AND "deleted_at" IS NULL
+        FOR UPDATE
+      `;
+      if (!activeUser) {
+        throw new HttpError(404, 'User not found');
+      }
+
+      const updated = await tx.user.updateMany({
+        where: {
+          id: userId,
+          isActive: true,
+          deletedAt: null,
+          passwordHash: previousPasswordHash,
+        },
+        data: { passwordHash, passwordChangedAt: changedAt },
+      });
+      if (updated.count !== 1) {
+        throw new HttpError(409, 'Password changed during this request. Please try again.');
+      }
+
+      await tx.passwordResetToken.updateMany({
+        where: { userId, usedAt: null },
+        data: { usedAt: changedAt },
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId, revokedAt: null, deletedAt: null },
+        data: { revokedAt: changedAt },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: userId,
+          entityType: 'USER',
+          entityId: userId,
+          action: 'PASSWORD_CHANGED',
+          newValue: { passwordChangedAt: changedAt.toISOString() },
+        },
+      });
     });
   }
 
@@ -344,6 +519,9 @@ export class UserRepository {
           role: true,
           isActive: true,
           createdAt: true,
+          position: true,
+          experienceCategory: true,
+          profilePictureKey: true,
         },
       }),
       this.prisma.user.count({ where }),
@@ -365,6 +543,9 @@ export class UserRepository {
         role: true,
         isActive: true,
         createdAt: true,
+        position: true,
+        experienceCategory: true,
+        profilePictureKey: true,
       },
     });
 

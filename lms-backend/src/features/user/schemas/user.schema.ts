@@ -82,6 +82,41 @@ export const updateEmployeeStatusSchema = z.object({
   isActive: z.boolean(),
 });
 
+export const experienceCategorySchema = z.enum([
+  'ZERO_TO_THREE',
+  'THREE_TO_FIVE',
+  'FIVE_TO_TEN',
+  'TEN_PLUS',
+]);
+
+export const updateProfileSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(100).optional(),
+    position: z
+      .string()
+      .trim()
+      .max(100)
+      .transform(value => value || null)
+      .nullable()
+      .optional(),
+    experienceCategory: experienceCategorySchema.nullable().optional(),
+  })
+  .strict()
+  .refine(input => Object.keys(input).length > 0, {
+    message: 'Provide at least one profile field to update',
+  });
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1),
+    newPassword: passwordSchema,
+  })
+  .strict()
+  .refine(input => input.currentPassword !== input.newPassword, {
+    path: ['newPassword'],
+    message: 'New password must differ from your current password',
+  });
+
 export const userIdParamSchema = z.object({
   id: z.uuid(),
 });

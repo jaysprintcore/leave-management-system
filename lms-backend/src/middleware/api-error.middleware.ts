@@ -65,13 +65,8 @@ const apiErrorHandler = (
       return;
     }
 
-    // Handle Prisma validation errors
-    if (err.meta) {
-      const firstKey = Object.keys(err?.meta)[0];
-      const cause = err?.meta[firstKey] as string;
-      res.status(400).json(unifiedResponse(false, `Provided field id not found, ${cause}`));
-      return;
-    }
+    res.status(500).json(unifiedResponse(false, ERROR.INTERNAL_SERVER_ERROR));
+    return;
   }
   if (
     err instanceof Prisma.PrismaClientUnknownRequestError ||

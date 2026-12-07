@@ -11,6 +11,10 @@ export const envSchema = z
     SHADOW_DATABASE_URL: z.string().url().optional(),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     JWT_EXPIRES_IN: z.string().default('1d'),
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    UPLOAD_DIR: z.string().min(1).default('uploads'),
+    PUBLIC_BASE_URL: z.string().url().optional(),
+    PROFILE_PICTURE_MAX_MB: z.coerce.number().positive().default(2),
     WHITE_LIST_URLS: z
       .string()
       .transform(value => value.split(',').map(url => url.trim()))
@@ -50,6 +54,14 @@ export const envSchema = z
       return;
     }
 
+    if (!config.PUBLIC_BASE_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PUBLIC_BASE_URL'],
+        message: 'PUBLIC_BASE_URL is required in production',
+      });
+    }
+
     const requiredSmtpSettings = [
       'SMTP_HOST',
       'SMTP_PORT',
@@ -77,4 +89,6 @@ export const envSchema = z
     }
   });
 
-export type EnvVars = z.infer<typeof envSchema>;
+export type EnvVars = Omit<z.infer<typeof envSchema>, 'PUBLIC_BASE_URL'> & {
+  PUBLIC_BASE_URL: string;
+};

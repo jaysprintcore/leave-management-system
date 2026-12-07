@@ -5,11 +5,13 @@ import { ERROR, PASSWORD_RESET_REQUEST_MESSAGE } from '../../../constants/messag
 import { type UserListQuery } from '../schemas/user-list.schema';
 import { UserService } from '../services/user.service';
 import {
+  ChangePasswordInputTypes,
   CreateEmployeeInputTypes,
   LoginInputTypes,
   RegisterInputTypes,
   UpdateEmployeeStatusInputTypes,
   UpdateLeaveSettingsInputTypes,
+  UpdateProfileInputTypes,
 } from '../types/user.types';
 export class UserController {
   private userService: UserService;
@@ -228,6 +230,78 @@ export class UserController {
 
       const result = await this.userService.getProfile(userId);
       res.status(result.success ? 200 : 404).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  updateProfile = async (
+    req: Request<{}, {}, UpdateProfileInputTypes>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!req.userId) {
+        res.status(401).json(unifiedResponse(false, ERROR.UNAUTHORIZED));
+        return;
+      }
+
+      const result = await this.userService.updateProfile(req.userId, req.body);
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  updateProfilePicture = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.userId) {
+        res.status(401).json(unifiedResponse(false, ERROR.UNAUTHORIZED));
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json(unifiedResponse(false, 'A profile picture file is required'));
+        return;
+      }
+
+      const result = await this.userService.updateProfilePicture(req.userId, req.file);
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  removeProfilePicture = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.userId) {
+        res.status(401).json(unifiedResponse(false, ERROR.UNAUTHORIZED));
+        return;
+      }
+
+      const result = await this.userService.removeProfilePicture(req.userId);
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  changePassword = async (
+    req: Request<{}, {}, ChangePasswordInputTypes>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!req.userId) {
+        res.status(401).json(unifiedResponse(false, ERROR.UNAUTHORIZED));
+        return;
+      }
+
+      const result = await this.userService.changePassword(
+        req.userId,
+        req.body.currentPassword,
+        req.body.newPassword,
+      );
+      res.status(200).json(result);
     } catch (error) {
       next(error);
     }

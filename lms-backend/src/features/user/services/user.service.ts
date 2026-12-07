@@ -1,21 +1,30 @@
 import bcrypt from 'bcrypt';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
+import { extname } from 'path';
 import { unifiedResponse } from 'uni-response';
 
 import { env } from '../../../config/env-config';
 import { BCRYPT_SALT_ROUNDS } from '../../../constants/config.constants';
 import { ERROR, SUCCESS } from '../../../constants/messages';
+import { logger } from '../../../middleware/pino-logger';
+import { type StorageService } from '../../../services/storage/storage.types';
 import { generateToken } from '../../../utils/generate-token.util';
 import { HttpError } from '../../../utils/http-error';
 import { UserRepository } from '../repositories/user.repository';
 import { type UserListQuery } from '../schemas/user-list.schema';
-import { CreateEmployeeInputTypes, LoginInputTypes, RegisterInputTypes } from '../types/user.types';
+import {
+  type CreateEmployeeInputTypes,
+  type LoginInputTypes,
+  type RegisterInputTypes,
+  type UpdateProfileInputTypes,
+} from '../types/user.types';
 import { PasswordResetMailService } from './password-reset-mail.service';
 
 export class UserService {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly passwordResetMailService: PasswordResetMailService,
+    private readonly storageService: StorageService,
   ) {}
 
   async heartbeat() {
@@ -126,13 +135,90 @@ export class UserService {
     if (!user) {
       return unifiedResponse(false, ERROR.USER_NOT_FOUND);
     }
-    return unifiedResponse(true, SUCCESS.USER_FOUND, user);
+    return unifiedResponse(true, SUCCESS.USER_FOUND, this.toPublicProfile(user));
+  }
+
+  async updateProfile(userId: string, input: UpdateProfileInputTypes) {
+    const user = await this.userRepository.updateProfile(userId, input);
+    return unifiedResponse(true, 'Profile updated', this.toPublicProfile(user));
+  }
+
+  async updateProfilePicture(
+    userId: string,
+    file: { buffer: Buffer; mimetype: string; originalname: string },
+  ) {
+    const extension = extname(file.originalname).toLowerCase();
+    const key = `profile-pictures/${userId}/${randomUUID()}${extension}`;
+    await this.storageService.save({
+      key,
+      buffer: file.buffer,
+      contentType: file.mimetype,
+    });
+
+    let updated: Awaited<ReturnType<UserRepository['updateProfilePictureKey']>>;
+    try {
+      updated = await this.userRepository.updateProfilePictureKey(userId, key);
+    } catch (error) {
+      try {
+        await this.storageService.delete(key);
+      } catch (cleanupError) {
+        logger.error({ err: cleanupError }, 'Failed to clean up an unreferenced profile picture');
+      }
+      throw error;
+    }
+
+    if (updated.oldKey) {
+      try {
+        await this.storageService.delete(updated.oldKey);
+      } catch (error) {
+        logger.error({ err: error }, 'Failed to delete the replaced profile picture');
+      }
+    }
+
+    return unifiedResponse(true, 'Profile picture updated', this.toPublicProfile(updated.user));
+  }
+
+  async removeProfilePicture(userId: string) {
+    const updated = await this.userRepository.updateProfilePictureKey(userId, null);
+    if (updated.oldKey) {
+      try {
+        await this.storageService.delete(updated.oldKey);
+      } catch (error) {
+        logger.error({ err: error }, 'Failed to delete the removed profile picture');
+      }
+    }
+
+    return unifiedResponse(true, 'Profile picture removed', this.toPublicProfile(updated.user));
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const previousPasswordHash = await this.userRepository.findPasswordHash(userId);
+    if (!previousPasswordHash || !(await bcrypt.compare(currentPassword, previousPasswordHash))) {
+      throw new HttpError(400, 'Current password is incorrect');
+    }
+    if (await bcrypt.compare(newPassword, previousPasswordHash)) {
+      throw new HttpError(400, 'New password must differ from your current password');
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+    await this.userRepository.changePassword(
+      userId,
+      previousPasswordHash,
+      passwordHash,
+      new Date(),
+    );
+
+    return unifiedResponse(true, 'Password changed. Please sign in again.');
   }
 
   async listEmployees(query: UserListQuery) {
     const employees = await this.userRepository.listEmployees(query);
     return {
-      ...unifiedResponse(true, 'Employees found', employees.data),
+      ...unifiedResponse(
+        true,
+        'Employees found',
+        employees.data.map(employee => this.toPublicProfile(employee)),
+      ),
       pagination: employees.pagination,
     };
   }
@@ -146,7 +232,10 @@ export class UserService {
       throw new HttpError(404, 'Employee not found');
     }
 
-    return unifiedResponse(true, 'Employee found', employee);
+    return unifiedResponse(true, 'Employee found', {
+      ...employee,
+      employee: this.toPublicProfile(employee.employee),
+    });
   }
 
   async updateEmployeeStatus(userId: string, isActive: boolean, actorId: string) {
@@ -206,5 +295,19 @@ export class UserService {
     }
 
     return unifiedResponse(true, 'Employee soft-deleted', employee);
+  }
+
+  private toPublicProfile<
+    T extends {
+      profilePictureKey: string | null;
+    },
+  >(user: T) {
+    const { profilePictureKey, ...publicUser } = user;
+    return {
+      ...publicUser,
+      profilePictureUrl: profilePictureKey
+        ? this.storageService.getPublicUrl(profilePictureKey)
+        : null,
+    };
   }
 }

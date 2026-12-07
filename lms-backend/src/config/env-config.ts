@@ -40,7 +40,10 @@ if (!parsedEnv.success) {
   process.exit(1); // Stop execution if required env variables are missing
 }
 
-export const env: EnvVars = parsedEnv.data;
+export const env: EnvVars = {
+  ...parsedEnv.data,
+  PUBLIC_BASE_URL: parsedEnv.data.PUBLIC_BASE_URL ?? `http://localhost:${parsedEnv.data.PORT}`,
+};
 
 // Warn about variables declared in the .env file but not part of the schema (typos, leftovers).
 const allowedKeys = Object.keys(envSchema.shape);

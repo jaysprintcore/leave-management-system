@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express, { Application, Request, Response } from 'express';
 import helmet from 'helmet';
+import { resolve } from 'path';
 import { unifiedResponse } from 'uni-response';
 
 import { env } from './config/env-config';
@@ -25,6 +26,19 @@ app.use(helmet());
 // Global Middlewares
 app.use(express.json());
 app.use(cors({ origin: allowedURLs })); // Restrict CORS to the configured whitelist
+
+app.use(
+  '/uploads',
+  express.static(resolve(env.UPLOAD_DIR), {
+    dotfiles: 'deny',
+    index: false,
+    redirect: false,
+    setHeaders: res => {
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  }),
+);
 
 app.get('/', (req: Request, res: Response): void => {
   res.json(unifiedResponse(true, 'ok'));

@@ -3,6 +3,8 @@ export const RATE_LIMIT = {
   GLOBAL_MAX: 100,
   AUTH_WINDOW_MS: 15 * 60 * 1000, // 15 minutes
   AUTH_MAX: 10,
+  PROFILE_PICTURE_WINDOW_MS: 15 * 60 * 1000,
+  PROFILE_PICTURE_MAX: 100,
 };
 
 export const BCRYPT_SALT_ROUNDS = 10;

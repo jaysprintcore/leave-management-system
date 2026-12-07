@@ -15,6 +15,15 @@ enum UserRole {
   @@map("user_role")
 }
 
+enum ExperienceCategory {
+  ZERO_TO_THREE
+  THREE_TO_FIVE
+  FIVE_TO_TEN
+  TEN_PLUS
+
+  @@map("experience_category")
+}
+
 enum LeaveRequestStatus {
   PENDING
   APPROVED
@@ -44,16 +53,19 @@ enum BalanceTransactionType {
 }
 
 model User {
-  id           String     @id @default(uuid())
-  fullName     String     @map("full_name")
-  email        String
-  passwordHash String?    @map("password_hash")
-  role         UserRole   @default(USER)
-  isActive     Boolean    @default(true) @map("is_active")
-  passwordChangedAt DateTime? @map("password_changed_at")
-  createdAt    DateTime   @default(now()) @map("created_at")
-  updatedAt    DateTime   @updatedAt @map("updated_at")
-  deletedAt    DateTime?  @map("deleted_at")
+  id                 String              @id @default(uuid())
+  fullName           String              @map("full_name")
+  email              String
+  passwordHash       String?             @map("password_hash")
+  position           String?             @db.VarChar(100)
+  experienceCategory ExperienceCategory? @map("experience_category")
+  profilePictureKey  String?             @map("profile_picture_key")
+  role               UserRole            @default(USER)
+  isActive           Boolean             @default(true) @map("is_active")
+  passwordChangedAt  DateTime?           @map("password_changed_at")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  deletedAt          DateTime?           @map("deleted_at")
 
   leaveQuotas         LeaveQuota[]
   leaveBalances       LeaveBalance[]

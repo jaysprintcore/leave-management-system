@@ -6,15 +6,19 @@ import {
   authRateLimiter,
   forgotPasswordStrictRateLimiter,
   passwordResetEmailRateLimiter,
+  profilePictureRateLimiter,
 } from '../../../middleware/security.middleware';
 import {
   validateParams,
   validateQuery,
   validateRequest,
 } from '../../../middleware/validation.middleware';
+import { createStorageService } from '../../../services/storage/storage.factory';
 import { UserController } from '../controllers/user.controller';
+import { parseProfilePicture } from '../middleware/profile-picture-upload.middleware';
 import { UserRepository } from '../repositories/user.repository';
 import {
+  changePasswordSchema,
   createEmployeeSchema,
   forgotPasswordSchema,
   loginSchema,
@@ -22,6 +26,7 @@ import {
   resetPasswordSchema,
   updateEmployeeStatusSchema,
   updateLeaveSettingsSchema,
+  updateProfileSchema,
   userIdParamSchema,
   validateResetPasswordQuerySchema,
 } from '../schemas/user.schema';
@@ -33,7 +38,11 @@ import { UserService } from '../services/user.service';
 const prismaService = PrismaService.getInstance();
 const prisma = prismaService.client; // Get the PrismaClient instance
 const userRepository = new UserRepository(prisma);
-const userService = new UserService(userRepository, new PasswordResetMailService());
+const userService = new UserService(
+  userRepository,
+  new PasswordResetMailService(),
+  createStorageService(),
+);
 const userController = new UserController(userService);
 
 const router = Router();
@@ -62,6 +71,22 @@ router.post(
 );
 
 router.get('/profile', auth, userController.getProfile);
+router.patch('/profile', auth, validateRequest(updateProfileSchema), userController.updateProfile);
+router.post(
+  '/profile/picture',
+  auth,
+  profilePictureRateLimiter,
+  parseProfilePicture,
+  userController.updateProfilePicture,
+);
+router.delete('/profile/picture', auth, userController.removeProfilePicture);
+router.post(
+  '/change-password',
+  auth,
+  authRateLimiter,
+  validateRequest(changePasswordSchema),
+  userController.changePassword,
+);
 router.get(
   '/admin/users',
   auth,
