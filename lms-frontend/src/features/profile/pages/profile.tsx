@@ -1,12 +1,11 @@
-import { yupResolver } from '@hookform/resolvers/yup';
 import {
   CameraOutlined,
   DeleteOutlined,
   LockOutlined,
 } from '@ant-design/icons';
-import { Alert, Avatar, Button, Card, Input, Select, message } from 'antd';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Controller, type SubmitHandler, useForm } from 'react-hook-form';
+import { Alert, Avatar, Button, Card, Input, Select } from 'antd';
+import { useFormik } from 'formik';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useCurrentUserQuery } from '@/features/login/hooks/use-current-user-query';
@@ -29,6 +28,7 @@ import {
   type ProfileFormValues,
   profileSchema,
 } from '@/features/profile/validation/profile-schema';
+import { useAntdMessage } from '@/hooks/use-antd-message';
 
 const PROFILE_PICTURE_MAX_BYTES = 2 * 1024 * 1024;
 const allowedExtensions = new Set(['.jpg', '.jpeg', '.png']);
@@ -45,7 +45,7 @@ function toProfileFormValues(user: AuthUser): ProfileFormValues {
 export default function ProfilePage() {
   const navigate = useNavigate();
   const logout = useLogout();
-  const [messageApi, contextHolder] = message.useMessage();
+  const message = useAntdMessage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedPicture, setSelectedPicture] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -54,41 +54,57 @@ export default function ProfilePage() {
   const uploadPictureMutation = useUploadProfilePictureMutation();
   const removePictureMutation = useRemoveProfilePictureMutation();
   const changePasswordMutation = useChangePasswordMutation();
-  const {
-    register,
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<ProfileFormValues>({
-    resolver: yupResolver(profileSchema),
-    defaultValues: {
-      fullName: '',
-      position: '',
-      experienceCategory: null,
+  const user = profileQuery.data;
+  const profileFormik = useFormik<ProfileFormValues>({
+    enableReinitialize: true,
+    initialValues: user
+      ? toProfileFormValues(user)
+      : { fullName: '', position: '', experienceCategory: null },
+    validationSchema: profileSchema,
+    onSubmit: (values, { setSubmitting }) => {
+      const input: UpdateProfileInput = {
+        fullName: values.fullName.trim(),
+        position: values.position.trim() || null,
+        experienceCategory: values.experienceCategory,
+      };
+      updateProfileMutation.mutate(input, {
+        onSuccess: () => {
+          void message.success('Profile saved.');
+        },
+        onError: (error) => {
+          void message.error(error.message);
+        },
+        onSettled: () => setSubmitting(false),
+      });
     },
   });
-  const {
-    register: registerPassword,
-    handleSubmit: handlePasswordSubmit,
-    reset: resetPasswordForm,
-    formState: { errors: passwordErrors },
-  } = useForm<ChangePasswordFormValues>({
-    resolver: yupResolver(changePasswordFormSchema),
-    defaultValues: {
+  const passwordFormik = useFormik<ChangePasswordFormValues>({
+    initialValues: {
       currentPassword: '',
       newPassword: '',
       confirmNewPassword: '',
     },
+    validationSchema: changePasswordFormSchema,
+    onSubmit: ({ currentPassword, newPassword }, { setSubmitting }) => {
+      changePasswordMutation.mutate(
+        { currentPassword, newPassword },
+        {
+          onSuccess: () => {
+            void message.success('Password changed. Please sign in again.');
+            logout();
+            void navigate('/login', {
+              replace: true,
+              state: { passwordChangedSuccess: true },
+            });
+          },
+          onError: (error) => {
+            void message.error(error.message);
+          },
+          onSettled: () => setSubmitting(false),
+        }
+      );
+    },
   });
-
-  const user = profileQuery.data;
-
-  useLayoutEffect(() => {
-    if (user) {
-      reset(toProfileFormValues(user));
-    }
-  }, [reset, user]);
 
   useEffect(() => {
     if (!selectedPicture) {
@@ -101,22 +117,6 @@ export default function ProfilePage() {
     return () => URL.revokeObjectURL(objectUrl);
   }, [selectedPicture]);
 
-  const onSaveProfile: SubmitHandler<ProfileFormValues> = (values) => {
-    const input: UpdateProfileInput = {
-      fullName: values.fullName,
-      position: values.position.trim() || null,
-      experienceCategory: values.experienceCategory,
-    };
-    updateProfileMutation.mutate(input, {
-      onSuccess: () => {
-        void messageApi.success('Profile saved.');
-      },
-      onError: (error) => {
-        void messageApi.error(error.message);
-      },
-    });
-  };
-
   const onSelectPicture = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
@@ -124,11 +124,11 @@ export default function ProfilePage() {
 
     const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
     if (!allowedExtensions.has(extension) || !allowedMimeTypes.has(file.type)) {
-      messageApi.error('Choose a JPG, JPEG, or PNG image.');
+      void message.error('Choose a JPG, JPEG, or PNG image.');
       return;
     }
     if (file.size > PROFILE_PICTURE_MAX_BYTES) {
-      messageApi.error('The profile picture must be 2 MB or smaller.');
+      void message.error('The profile picture must be 2 MB or smaller.');
       return;
     }
 
@@ -140,10 +140,10 @@ export default function ProfilePage() {
     uploadPictureMutation.mutate(selectedPicture, {
       onSuccess: () => {
         setSelectedPicture(null);
-        void messageApi.success('Profile picture updated.');
+        void message.success('Profile picture updated.');
       },
       onError: (error) => {
-        void messageApi.error(error.message);
+        void message.error(error.message);
       },
     });
   };
@@ -152,34 +152,12 @@ export default function ProfilePage() {
     removePictureMutation.mutate(undefined, {
       onSuccess: () => {
         setSelectedPicture(null);
-        void messageApi.success('Profile picture removed.');
+        void message.success('Profile picture removed.');
       },
       onError: (error) => {
-        void messageApi.error(error.message);
+        void message.error(error.message);
       },
     });
-  };
-
-  const onChangePassword: SubmitHandler<ChangePasswordFormValues> = ({
-    currentPassword,
-    newPassword,
-  }) => {
-    changePasswordMutation.mutate(
-      { currentPassword, newPassword },
-      {
-        onSuccess: () => {
-          resetPasswordForm();
-          logout();
-          void navigate('/login', {
-            replace: true,
-            state: { passwordChangedSuccess: true },
-          });
-        },
-        onError: (error) => {
-          void messageApi.error(error.message);
-        },
-      }
-    );
   };
 
   if (profileQuery.isLoading) {
@@ -200,7 +178,6 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      {contextHolder}
       <header>
         <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand-active">
           Account
@@ -283,9 +260,7 @@ export default function ProfilePage() {
         <form
           className="grid gap-5 sm:grid-cols-2"
           noValidate
-          onSubmit={(event) => {
-            void handleSubmit(onSaveProfile)(event);
-          }}
+          onSubmit={profileFormik.handleSubmit}
         >
           <div>
             <label
@@ -295,16 +270,23 @@ export default function ProfilePage() {
               Full name
             </label>
             <Input
-              value={user.fullName}
               id="profile-full-name"
-              status={errors.fullName ? 'error' : undefined}
-              {...register('fullName')}
+              name="fullName"
+              onBlur={profileFormik.handleBlur}
+              onChange={profileFormik.handleChange}
+              status={
+                profileFormik.touched.fullName && profileFormik.errors.fullName
+                  ? 'error'
+                  : undefined
+              }
+              value={profileFormik.values.fullName}
             />
-            {errors.fullName && (
-              <p className="mt-1 text-sm text-red-600" role="alert">
-                {errors.fullName.message}
-              </p>
-            )}
+            {profileFormik.touched.fullName &&
+              profileFormik.errors.fullName && (
+                <p className="mt-1 text-sm text-red-600" role="alert">
+                  {profileFormik.errors.fullName}
+                </p>
+              )}
           </div>
           <div>
             <label
@@ -313,27 +295,25 @@ export default function ProfilePage() {
             >
               Position
             </label>
-            <Controller
-              control={control}
+            <Input
+              id="profile-position"
+              maxLength={100}
               name="position"
-              render={({ field }) => (
-                <Input
-                  id="profile-position"
-                  maxLength={100}
-                  name={field.name}
-                  onBlur={field.onBlur}
-                  onChange={field.onChange}
-                  ref={field.ref}
-                  status={errors.position ? 'error' : undefined}
-                  value={field.value}
-                />
-              )}
+              onBlur={profileFormik.handleBlur}
+              onChange={profileFormik.handleChange}
+              status={
+                profileFormik.touched.position && profileFormik.errors.position
+                  ? 'error'
+                  : undefined
+              }
+              value={profileFormik.values.position}
             />
-            {errors.position && (
-              <p className="mt-1 text-sm text-red-600" role="alert">
-                {errors.position.message}
-              </p>
-            )}
+            {profileFormik.touched.position &&
+              profileFormik.errors.position && (
+                <p className="mt-1 text-sm text-red-600" role="alert">
+                  {profileFormik.errors.position}
+                </p>
+              )}
           </div>
           <div>
             <label
@@ -342,26 +322,35 @@ export default function ProfilePage() {
             >
               Experience
             </label>
-            <Controller
-              control={control}
-              name="experienceCategory"
-              render={({ field }) => (
-                <Select
-                  allowClear
-                  className="w-full"
-                  id="profile-experience"
-                  onChange={(value) => field.onChange(value ?? null)}
-                  options={experienceCategoryOptions}
-                  placeholder="Select experience"
-                  value={field.value ?? undefined}
-                />
-              )}
+            <Select
+              allowClear
+              className="w-full"
+              id="profile-experience"
+              onBlur={() =>
+                void profileFormik.setFieldTouched('experienceCategory', true)
+              }
+              onChange={(value) =>
+                void profileFormik.setFieldValue(
+                  'experienceCategory',
+                  value ?? null
+                )
+              }
+              options={experienceCategoryOptions}
+              placeholder="Select experience"
+              status={
+                profileFormik.touched.experienceCategory &&
+                profileFormik.errors.experienceCategory
+                  ? 'error'
+                  : undefined
+              }
+              value={profileFormik.values.experienceCategory ?? undefined}
             />
-            {errors.experienceCategory && (
-              <p className="mt-1 text-sm text-red-600" role="alert">
-                {errors.experienceCategory.message}
-              </p>
-            )}
+            {profileFormik.touched.experienceCategory &&
+              profileFormik.errors.experienceCategory && (
+                <p className="mt-1 text-sm text-red-600" role="alert">
+                  {profileFormik.errors.experienceCategory}
+                </p>
+              )}
           </div>
           <div>
             <label
@@ -374,7 +363,9 @@ export default function ProfilePage() {
           </div>
           <div className="flex items-end sm:col-span-2">
             <Button
-              disabled={updateProfileMutation.isPending}
+              disabled={
+                updateProfileMutation.isPending || profileFormik.isSubmitting
+              }
               htmlType="submit"
               loading={updateProfileMutation.isPending}
               type="primary"
@@ -397,9 +388,7 @@ export default function ProfilePage() {
         <form
           className="grid gap-5 sm:grid-cols-2"
           noValidate
-          onSubmit={(event) => {
-            void handlePasswordSubmit(onChangePassword)(event);
-          }}
+          onSubmit={passwordFormik.handleSubmit}
         >
           <div>
             <label
@@ -411,14 +400,23 @@ export default function ProfilePage() {
             <Input.Password
               autoComplete="current-password"
               id="current-password"
-              status={passwordErrors.currentPassword ? 'error' : undefined}
-              {...registerPassword('currentPassword')}
+              name="currentPassword"
+              onBlur={passwordFormik.handleBlur}
+              onChange={passwordFormik.handleChange}
+              status={
+                passwordFormik.touched.currentPassword &&
+                passwordFormik.errors.currentPassword
+                  ? 'error'
+                  : undefined
+              }
+              value={passwordFormik.values.currentPassword}
             />
-            {passwordErrors.currentPassword && (
-              <p className="mt-1 text-sm text-red-600" role="alert">
-                {passwordErrors.currentPassword.message}
-              </p>
-            )}
+            {passwordFormik.touched.currentPassword &&
+              passwordFormik.errors.currentPassword && (
+                <p className="mt-1 text-sm text-red-600" role="alert">
+                  {passwordFormik.errors.currentPassword}
+                </p>
+              )}
           </div>
           <div>
             <label
@@ -430,14 +428,23 @@ export default function ProfilePage() {
             <Input.Password
               autoComplete="new-password"
               id="new-password"
-              status={passwordErrors.newPassword ? 'error' : undefined}
-              {...registerPassword('newPassword')}
+              name="newPassword"
+              onBlur={passwordFormik.handleBlur}
+              onChange={passwordFormik.handleChange}
+              status={
+                passwordFormik.touched.newPassword &&
+                passwordFormik.errors.newPassword
+                  ? 'error'
+                  : undefined
+              }
+              value={passwordFormik.values.newPassword}
             />
-            {passwordErrors.newPassword && (
-              <p className="mt-1 text-sm text-red-600" role="alert">
-                {passwordErrors.newPassword.message}
-              </p>
-            )}
+            {passwordFormik.touched.newPassword &&
+              passwordFormik.errors.newPassword && (
+                <p className="mt-1 text-sm text-red-600" role="alert">
+                  {passwordFormik.errors.newPassword}
+                </p>
+              )}
           </div>
           <div>
             <label
@@ -449,17 +456,29 @@ export default function ProfilePage() {
             <Input.Password
               autoComplete="new-password"
               id="confirm-new-password"
-              status={passwordErrors.confirmNewPassword ? 'error' : undefined}
-              {...registerPassword('confirmNewPassword')}
+              name="confirmNewPassword"
+              onBlur={passwordFormik.handleBlur}
+              onChange={passwordFormik.handleChange}
+              status={
+                passwordFormik.touched.confirmNewPassword &&
+                passwordFormik.errors.confirmNewPassword
+                  ? 'error'
+                  : undefined
+              }
+              value={passwordFormik.values.confirmNewPassword}
             />
-            {passwordErrors.confirmNewPassword && (
-              <p className="mt-1 text-sm text-red-600" role="alert">
-                {passwordErrors.confirmNewPassword.message}
-              </p>
-            )}
+            {passwordFormik.touched.confirmNewPassword &&
+              passwordFormik.errors.confirmNewPassword && (
+                <p className="mt-1 text-sm text-red-600" role="alert">
+                  {passwordFormik.errors.confirmNewPassword}
+                </p>
+              )}
           </div>
           <div className="flex items-end">
             <Button
+              disabled={
+                changePasswordMutation.isPending || passwordFormik.isSubmitting
+              }
               htmlType="submit"
               loading={changePasswordMutation.isPending}
               type="primary"

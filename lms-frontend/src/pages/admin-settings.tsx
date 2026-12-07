@@ -1,7 +1,5 @@
-import { yupResolver } from '@hookform/resolvers/yup';
 import { Button } from 'antd';
-import { useEffect } from 'react';
-import { type SubmitHandler, useForm } from 'react-hook-form';
+import { useFormik } from 'formik';
 
 import {
   useLeaveSettingsQuery,
@@ -9,29 +7,28 @@ import {
 } from '@/features/admin/hooks/use-leave-settings';
 import { type LeaveSettings } from '@/features/admin/types/admin';
 import { leaveSettingsSchema } from '@/features/admin/validation/leave-settings-schema';
+import { useAntdMessage } from '@/hooks/use-antd-message';
 
 export default function AdminSettingsPage() {
   const leaveSettingsQuery = useLeaveSettingsQuery();
   const updateLeaveSettingsMutation = useUpdateLeaveSettingsMutation();
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<LeaveSettings>({
-    resolver: yupResolver(leaveSettingsSchema),
-    defaultValues: { defaultAnnualQuota: 12 },
+  const message = useAntdMessage();
+  const formik = useFormik<LeaveSettings>({
+    enableReinitialize: true,
+    initialValues: leaveSettingsQuery.data ?? { defaultAnnualQuota: 12 },
+    validationSchema: leaveSettingsSchema,
+    onSubmit: (values, { setSubmitting }) => {
+      updateLeaveSettingsMutation.mutate(values, {
+        onSuccess: () => {
+          void message.success('Default quota updated for new accounts.');
+        },
+        onError: (error) => {
+          void message.error(error.message);
+        },
+        onSettled: () => setSubmitting(false),
+      });
+    },
   });
-
-  useEffect(() => {
-    if (leaveSettingsQuery.data) {
-      reset(leaveSettingsQuery.data);
-    }
-  }, [leaveSettingsQuery.data, reset]);
-
-  const onSubmit: SubmitHandler<LeaveSettings> = (values) => {
-    updateLeaveSettingsMutation.mutate(values);
-  };
 
   return (
     <div className="space-y-7">
@@ -66,9 +63,7 @@ export default function AdminSettingsPage() {
           <form
             className="mt-5 flex flex-wrap items-end gap-4"
             noValidate
-            onSubmit={(event) => {
-              void handleSubmit(onSubmit)(event);
-            }}
+            onSubmit={formik.handleSubmit}
           >
             <div>
               <label
@@ -82,16 +77,33 @@ export default function AdminSettingsPage() {
                 id="defaultAnnualQuota"
                 max="366"
                 min="0"
+                name="defaultAnnualQuota"
+                onBlur={formik.handleBlur}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  void formik.setFieldValue(
+                    'defaultAnnualQuota',
+                    value === '' ? Number.NaN : Number(value)
+                  );
+                }}
                 step="0.5"
                 type="number"
-                {...register('defaultAnnualQuota', { valueAsNumber: true })}
-                aria-invalid={Boolean(errors.defaultAnnualQuota)}
+                value={
+                  Number.isNaN(formik.values.defaultAnnualQuota)
+                    ? ''
+                    : formik.values.defaultAnnualQuota
+                }
+                aria-invalid={Boolean(
+                  formik.touched.defaultAnnualQuota &&
+                    formik.errors.defaultAnnualQuota
+                )}
               />
-              {errors.defaultAnnualQuota && (
-                <p className="mt-1 text-sm text-red-600">
-                  {errors.defaultAnnualQuota.message}
-                </p>
-              )}
+              {formik.touched.defaultAnnualQuota &&
+                formik.errors.defaultAnnualQuota && (
+                  <p className="mt-1 text-sm text-red-600">
+                    {formik.errors.defaultAnnualQuota}
+                  </p>
+                )}
             </div>
             <Button
               htmlType="submit"
@@ -100,16 +112,6 @@ export default function AdminSettingsPage() {
             >
               Save default quota
             </Button>
-            {updateLeaveSettingsMutation.isError && (
-              <p className="text-sm text-red-700" role="alert">
-                {updateLeaveSettingsMutation.error.message}
-              </p>
-            )}
-            {updateLeaveSettingsMutation.isSuccess && (
-              <p className="text-sm text-emerald-700" role="status">
-                Default quota updated for new accounts.
-              </p>
-            )}
           </form>
         )}
       </section>

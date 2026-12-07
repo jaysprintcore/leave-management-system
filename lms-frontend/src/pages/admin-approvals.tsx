@@ -1,5 +1,7 @@
 import { Button, Input, Modal, Pagination, Select } from 'antd';
+import { useFormik } from 'formik';
 import { useState } from 'react';
+import * as yup from 'yup';
 
 import {
   useApproveLeaveMutation,
@@ -11,6 +13,19 @@ import {
   type LeaveRequest,
   type LeaveStatus,
 } from '@/features/leave/types/leave';
+import { useAntdMessage } from '@/hooks/use-antd-message';
+
+interface RejectFormValues {
+  reason: string;
+}
+
+const rejectFormSchema = yup.object({
+  reason: yup
+    .string()
+    .trim()
+    .max(1000, 'Rejection reason cannot exceed 1000 characters')
+    .required('A rejection reason is required.'),
+});
 
 export default function AdminApprovalsPage() {
   const [page, setPage] = useState(1);
@@ -27,37 +42,39 @@ export default function AdminApprovalsPage() {
   const [selectedRequest, setSelectedRequest] = useState<LeaveRequest | null>(
     null
   );
-  const [rejectionReason, setRejectionReason] = useState('');
-  const [reasonError, setReasonError] = useState('');
+  const message = useAntdMessage();
+  const rejectionFormik = useFormik<RejectFormValues>({
+    initialValues: { reason: '' },
+    validationSchema: rejectFormSchema,
+    onSubmit: ({ reason }, { setSubmitting }) => {
+      if (!selectedRequest) {
+        setSubmitting(false);
+        return;
+      }
+
+      rejectMutation.mutate(
+        { id: selectedRequest.id, reason: reason.trim() },
+        {
+          onSuccess: () => {
+            setSelectedRequest(null);
+            void message.success('Leave request rejected.');
+          },
+          onError: (error) => {
+            void message.error(error.message);
+          },
+          onSettled: () => setSubmitting(false),
+        }
+      );
+    },
+  });
   const changeFilter = (callback: () => void) => {
     callback();
     setPage(1);
   };
 
-  const submitRejection = () => {
-    const reason = rejectionReason.trim();
-    if (!selectedRequest) return;
-    if (!reason) {
-      setReasonError('A rejection reason is required.');
-      return;
-    }
-
-    rejectMutation.mutate(
-      { id: selectedRequest.id, reason },
-      {
-        onSuccess: () => {
-          setSelectedRequest(null);
-          setRejectionReason('');
-          setReasonError('');
-        },
-      }
-    );
-  };
-
   const closeRejection = () => {
     setSelectedRequest(null);
-    setRejectionReason('');
-    setReasonError('');
+    rejectionFormik.resetForm();
   };
 
   return (
@@ -148,7 +165,16 @@ export default function AdminApprovalsPage() {
                       approveMutation.isPending &&
                       approveMutation.variables === request.id
                     }
-                    onClick={() => approveMutation.mutate(request.id)}
+                    onClick={() =>
+                      approveMutation.mutate(request.id, {
+                        onSuccess: () => {
+                          void message.success('Leave request approved.');
+                        },
+                        onError: (error) => {
+                          void message.error(error.message);
+                        },
+                      })
+                    }
                     type="primary"
                   >
                     Approve
@@ -156,6 +182,7 @@ export default function AdminApprovalsPage() {
                   <Button
                     danger
                     onClick={() => {
+                      rejectionFormik.resetForm();
                       setSelectedRequest(request);
                     }}
                   >
@@ -188,38 +215,33 @@ export default function AdminApprovalsPage() {
         </div>
       )}
 
-      {(approveMutation.isError || rejectMutation.isError) && (
-        <p className="text-sm text-red-700" role="alert">
-          {approveMutation.error?.message ?? rejectMutation.error?.message}
-        </p>
-      )}
-
       <Modal
         cancelText="Keep pending"
         confirmLoading={rejectMutation.isPending}
         okText="Reject request"
         onCancel={closeRejection}
-        onOk={submitRejection}
+        onOk={() => void rejectionFormik.submitForm()}
         open={Boolean(selectedRequest)}
         title="Reject leave request"
       >
-        <p className="mb-3 text-sm text-slate-600">
-          Enter the reason that will be recorded for this decision.
-        </p>
-        <Input.TextArea
-          autoSize={{ minRows: 3, maxRows: 6 }}
-          maxLength={1000}
-          onChange={(event) => {
-            setRejectionReason(event.target.value);
-            setReasonError('');
-          }}
-          value={rejectionReason}
-        />
-        {reasonError && (
-          <p className="mt-2 text-sm text-red-700" role="alert">
-            {reasonError}
+        <form noValidate onSubmit={rejectionFormik.handleSubmit}>
+          <p className="mb-3 text-sm text-slate-600">
+            Enter the reason that will be recorded for this decision.
           </p>
-        )}
+          <Input.TextArea
+            autoSize={{ minRows: 3, maxRows: 6 }}
+            maxLength={1000}
+            name="reason"
+            onBlur={rejectionFormik.handleBlur}
+            onChange={rejectionFormik.handleChange}
+            value={rejectionFormik.values.reason}
+          />
+          {rejectionFormik.touched.reason && rejectionFormik.errors.reason && (
+            <p className="mt-2 text-sm text-red-700" role="alert">
+              {rejectionFormik.errors.reason}
+            </p>
+          )}
+        </form>
       </Modal>
     </section>
   );

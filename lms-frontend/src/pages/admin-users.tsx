@@ -1,4 +1,3 @@
-import { yupResolver } from '@hookform/resolvers/yup';
 import { DeleteOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   Button,
@@ -11,9 +10,9 @@ import {
   Switch,
   Tooltip,
 } from 'antd';
+import { useFormik } from 'formik';
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { type SubmitHandler, useForm } from 'react-hook-form';
 
 import {
   useCreateEmployeeMutation,
@@ -28,6 +27,7 @@ import {
 } from '@/features/admin/types/admin';
 import { createEmployeeSchema } from '@/features/admin/validation/create-employee-schema';
 import useDebounce from '@/hooks/use-debounce';
+import { useAntdMessage } from '@/hooks/use-antd-message';
 import {
   getExperienceCategoryLabel,
   getUserInitials,
@@ -162,13 +162,31 @@ export default function AdminUsersPage() {
   const createMutation = useCreateEmployeeMutation();
   const deleteMutation = useDeleteEmployeeMutation();
   const updateStatusMutation = useUpdateEmployeeStatusMutation();
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<CreateEmployeeInput>({
-    resolver: yupResolver(createEmployeeSchema),
+  const message = useAntdMessage();
+  const formik = useFormik<CreateEmployeeInput>({
+    initialValues: { fullName: '', email: '', password: '' },
+    validationSchema: createEmployeeSchema,
+    onSubmit: (values, { resetForm, setSubmitting }) => {
+      createMutation.mutate(
+        {
+          ...values,
+          fullName: values.fullName.trim(),
+          email: values.email.trim().toLowerCase(),
+        },
+        {
+          onSuccess: () => {
+            resetForm();
+            void message.success(
+              'Employee created and initial balance established.'
+            );
+          },
+          onError: (error) => {
+            void message.error(error.message);
+          },
+          onSettled: () => setSubmitting(false),
+        }
+      );
+    },
   });
 
   useEffect(() => {
@@ -176,21 +194,15 @@ export default function AdminUsersPage() {
     setPage(1);
   }, [debouncedSearch]);
 
-  const onSubmit: SubmitHandler<CreateEmployeeInput> = (values) => {
-    createMutation.mutate(values, {
-      onSuccess: () => reset(),
-    });
-  };
-
   const openCreateModal = () => {
-    reset();
+    formik.resetForm();
     createMutation.reset();
     setCreateModalOpen(true);
   };
 
   const closeCreateModal = () => {
     setCreateModalOpen(false);
-    reset();
+    formik.resetForm();
     createMutation.reset();
   };
   const changeFilter = (callback: () => void) => {
@@ -355,9 +367,7 @@ export default function AdminUsersPage() {
         confirmLoading={createMutation.isPending}
         okText="Create employee"
         onCancel={closeCreateModal}
-        onOk={() => {
-          void handleSubmit(onSubmit)();
-        }}
+        onOk={() => void formik.submitForm()}
         open={createModalOpen}
         title="Create employee"
       >
@@ -368,9 +378,7 @@ export default function AdminUsersPage() {
           className="mt-5 space-y-4"
           id="create-employee-form"
           noValidate
-          onSubmit={(event) => {
-            void handleSubmit(onSubmit)(event);
-          }}
+          onSubmit={formik.handleSubmit}
         >
           <div>
             <label
@@ -382,12 +390,17 @@ export default function AdminUsersPage() {
             <input
               className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
               id="fullName"
-              {...register('fullName')}
-              aria-invalid={Boolean(errors.fullName)}
+              name="fullName"
+              onBlur={formik.handleBlur}
+              onChange={formik.handleChange}
+              value={formik.values.fullName}
+              aria-invalid={Boolean(
+                formik.touched.fullName && formik.errors.fullName
+              )}
             />
-            {errors.fullName && (
+            {formik.touched.fullName && formik.errors.fullName && (
               <p className="mt-1 text-sm text-red-600">
-                {errors.fullName.message}
+                {formik.errors.fullName}
               </p>
             )}
           </div>
@@ -403,12 +416,15 @@ export default function AdminUsersPage() {
               className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
               id="employee-email"
               type="email"
-              {...register('email')}
-              aria-invalid={Boolean(errors.email)}
+              name="email"
+              onBlur={formik.handleBlur}
+              onChange={formik.handleChange}
+              value={formik.values.email}
+              aria-invalid={Boolean(formik.touched.email && formik.errors.email)}
             />
-            {errors.email && (
+            {formik.touched.email && formik.errors.email && (
               <p className="mt-1 text-sm text-red-600">
-                {errors.email.message}
+                {formik.errors.email}
               </p>
             )}
           </div>
@@ -424,25 +440,20 @@ export default function AdminUsersPage() {
               className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
               id="employee-password"
               type="password"
-              {...register('password')}
-              aria-invalid={Boolean(errors.password)}
+              name="password"
+              onBlur={formik.handleBlur}
+              onChange={formik.handleChange}
+              value={formik.values.password}
+              aria-invalid={Boolean(
+                formik.touched.password && formik.errors.password
+              )}
             />
-            {errors.password && (
+            {formik.touched.password && formik.errors.password && (
               <p className="mt-1 text-sm text-red-600">
-                {errors.password.message}
+                {formik.errors.password}
               </p>
             )}
           </div>
-          {createMutation.isError && (
-            <p className="text-sm text-red-700" role="alert">
-              {createMutation.error.message}
-            </p>
-          )}
-          {createMutation.isSuccess && (
-            <p className="text-sm text-emerald-700" role="status">
-              Employee created and initial balance established.
-            </p>
-          )}
         </form>
       </Modal>
     </div>

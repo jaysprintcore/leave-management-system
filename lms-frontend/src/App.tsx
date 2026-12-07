@@ -1,4 +1,4 @@
-import { ConfigProvider } from 'antd';
+import { App as AntdApp, ConfigProvider } from 'antd';
 import { RouterProvider } from 'react-router-dom';
 
 import { router } from '@/routes';
@@ -9,9 +9,11 @@ import { AppProvider } from './provider';
 export default function App() {
   return (
     <ConfigProvider theme={appTheme}>
-      <AppProvider>
-        <RouterProvider router={router} />
-      </AppProvider>
+      <AntdApp>
+        <AppProvider>
+          <RouterProvider router={router} />
+        </AppProvider>
+      </AntdApp>
     </ConfigProvider>
   );
 }

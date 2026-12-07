@@ -1,8 +1,8 @@
-import { yupResolver } from '@hookform/resolvers/yup';
+import { useFormik } from 'formik';
 import { useEffect, useState } from 'react';
-import { type SubmitHandler, useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 
+import { useAntdMessage } from '@/hooks/use-antd-message';
 import AuthLayout from '../components/auth-layout';
 import { useForgotPasswordMutation } from '../hooks/use-password-reset';
 import { type ForgotPasswordInput } from '../types/auth';
@@ -10,13 +10,28 @@ import { forgotPasswordSchema } from '../validation/password-reset-schema';
 
 export default function ForgotPasswordPage() {
   const mutation = useForgotPasswordMutation();
+  const message = useAntdMessage();
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<ForgotPasswordInput>({
-    resolver: yupResolver(forgotPasswordSchema),
+  const formik = useFormik<ForgotPasswordInput>({
+    initialValues: { email: '' },
+    validationSchema: forgotPasswordSchema,
+    onSubmit: (input, { setSubmitting }) => {
+      mutation.mutate(
+        { email: input.email.trim().toLowerCase() },
+        {
+          onSuccess: () => {
+            setCooldownSeconds(30);
+            void message.success(
+              'If this email is registered, a password reset link has been sent.'
+            );
+          },
+          onError: (error) => {
+            void message.error(error.message);
+          },
+          onSettled: () => setSubmitting(false),
+        }
+      );
+    },
   });
 
   useEffect(() => {
@@ -31,12 +46,6 @@ export default function ForgotPasswordPage() {
     return () => window.clearTimeout(timer);
   }, [cooldownSeconds]);
 
-  const onSubmit: SubmitHandler<ForgotPasswordInput> = (input) => {
-    mutation.mutate(input, {
-      onSuccess: () => setCooldownSeconds(30),
-    });
-  };
-
   return (
     <AuthLayout>
       <h1 className="auth-title">Forgot password</h1>
@@ -50,13 +59,7 @@ export default function ForgotPasswordPage() {
         </Link>
       </div>
 
-      <form
-        className="mt-5 space-y-4"
-        noValidate
-        onSubmit={(event) => {
-          void handleSubmit(onSubmit)(event);
-        }}
-      >
+      <form className="mt-5 space-y-4" noValidate onSubmit={formik.handleSubmit}>
         <div>
           <label className="auth-label" htmlFor="forgot-email">
             Email address
@@ -65,31 +68,25 @@ export default function ForgotPasswordPage() {
             autoComplete="email"
             className="auth-input"
             id="forgot-email"
+            name="email"
+            onBlur={formik.handleBlur}
+            onChange={formik.handleChange}
             type="email"
-            {...register('email')}
-            aria-invalid={Boolean(errors.email)}
+            value={formik.values.email}
+            aria-invalid={Boolean(formik.touched.email && formik.errors.email)}
           />
-          {errors.email && (
+          {formik.touched.email && formik.errors.email && (
             <p className="mt-1.5 text-sm text-red-600" role="alert">
-              {errors.email.message}
+              {formik.errors.email}
             </p>
           )}
         </div>
 
-        {mutation.isError && (
-          <p className="text-sm text-red-700" role="alert">
-            {mutation.error.message}
-          </p>
-        )}
-        {mutation.isSuccess && (
-          <p className="text-sm text-emerald-700" role="status">
-            If this email is registered, a password reset link has been sent.
-          </p>
-        )}
-
         <button
           className="auth-submit"
-          disabled={mutation.isPending || cooldownSeconds > 0}
+          disabled={
+            mutation.isPending || cooldownSeconds > 0 || formik.isSubmitting
+          }
           type="submit"
         >
           {mutation.isPending

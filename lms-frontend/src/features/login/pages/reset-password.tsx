@@ -1,9 +1,9 @@
-import { yupResolver } from '@hookform/resolvers/yup';
 import { useQueryClient } from '@tanstack/react-query';
+import { useFormik } from 'formik';
 import { useEffect, useState } from 'react';
-import { type SubmitHandler, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { useAntdMessage } from '@/hooks/use-antd-message';
 import { useAuthStore } from '@/store/auth-store';
 
 import AuthLayout from '../components/auth-layout';
@@ -23,14 +23,32 @@ export default function ResetPasswordPage() {
   const [showPasswords, setShowPasswords] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const message = useAntdMessage();
   const validationQuery = useValidateResetPasswordQuery(token);
   const mutation = useResetPasswordMutation();
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<ResetPasswordFormInput>({
-    resolver: yupResolver(resetPasswordSchema),
+  const formik = useFormik<ResetPasswordFormInput>({
+    initialValues: { password: '', confirmPassword: '' },
+    validationSchema: resetPasswordSchema,
+    onSubmit: (values, { setSubmitting }) => {
+      mutation.mutate(
+        { token, password: values.password },
+        {
+          onSuccess: () => {
+            void message.success('Password reset successfully. Please sign in.');
+            useAuthStore.getState().clearSession();
+            queryClient.clear();
+            void navigate('/login', {
+              replace: true,
+              state: { passwordResetSuccess: true },
+            });
+          },
+          onError: (error) => {
+            void message.error(error.message);
+          },
+          onSettled: () => setSubmitting(false),
+        }
+      );
+    },
   });
 
   useEffect(() => {
@@ -42,22 +60,6 @@ export default function ResetPasswordPage() {
       );
     }
   }, []);
-
-  const onSubmit: SubmitHandler<ResetPasswordFormInput> = (values) => {
-    mutation.mutate(
-      { token, password: values.password },
-      {
-        onSuccess: () => {
-          useAuthStore.getState().clearSession();
-          queryClient.clear();
-          void navigate('/login', {
-            replace: true,
-            state: { passwordResetSuccess: true },
-          });
-        },
-      }
-    );
-  };
 
   return (
     <AuthLayout>
@@ -89,13 +91,7 @@ export default function ResetPasswordPage() {
           </Link>
         </div>
       ) : (
-        <form
-          className="mt-5 space-y-4"
-          noValidate
-          onSubmit={(event) => {
-            void handleSubmit(onSubmit)(event);
-          }}
-        >
+        <form className="mt-5 space-y-4" noValidate onSubmit={formik.handleSubmit}>
           <div>
             <label className="auth-label" htmlFor="new-password">
               New password
@@ -105,9 +101,14 @@ export default function ResetPasswordPage() {
                 autoComplete="new-password"
                 className="auth-input"
                 id="new-password"
+                name="password"
+                onBlur={formik.handleBlur}
+                onChange={formik.handleChange}
                 type={showPasswords ? 'text' : 'password'}
-                {...register('password')}
-                aria-invalid={Boolean(errors.password)}
+                value={formik.values.password}
+                aria-invalid={Boolean(
+                  formik.touched.password && formik.errors.password
+                )}
               />
               <button
                 className="shrink-0 rounded-lg border border-slate-300 px-3 text-sm text-slate-700"
@@ -117,9 +118,9 @@ export default function ResetPasswordPage() {
                 {showPasswords ? 'Hide' : 'Show'}
               </button>
             </div>
-            {errors.password && (
+            {formik.touched.password && formik.errors.password && (
               <p className="mt-1.5 text-sm text-red-600" role="alert">
-                {errors.password.message}
+                {formik.errors.password}
               </p>
             )}
             <p className="mt-1.5 text-xs leading-5 text-slate-500">
@@ -136,26 +137,25 @@ export default function ResetPasswordPage() {
               autoComplete="new-password"
               className="auth-input"
               id="confirm-password"
+              name="confirmPassword"
+              onBlur={formik.handleBlur}
+              onChange={formik.handleChange}
               type={showPasswords ? 'text' : 'password'}
-              {...register('confirmPassword')}
-              aria-invalid={Boolean(errors.confirmPassword)}
+              value={formik.values.confirmPassword}
+              aria-invalid={Boolean(
+                formik.touched.confirmPassword && formik.errors.confirmPassword
+              )}
             />
-            {errors.confirmPassword && (
+            {formik.touched.confirmPassword && formik.errors.confirmPassword && (
               <p className="mt-1.5 text-sm text-red-600" role="alert">
-                {errors.confirmPassword.message}
+                {formik.errors.confirmPassword}
               </p>
             )}
           </div>
 
-          {mutation.isError && (
-            <p className="text-sm text-red-700" role="alert">
-              {mutation.error.message}
-            </p>
-          )}
-
           <button
             className="auth-submit"
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || formik.isSubmitting}
             type="submit"
           >
             {mutation.isPending ? 'Resetting…' : 'Reset password'}

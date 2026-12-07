@@ -1,38 +1,35 @@
-import { yupResolver } from '@hookform/resolvers/yup';
-import { Button, Select } from 'antd';
-import { useEffect } from 'react';
-import { Controller, type SubmitHandler, useForm } from 'react-hook-form';
+import { Button, DatePicker, Select } from 'antd';
+import dayjs from 'dayjs';
+import { useFormik } from 'formik';
 
 import { useSubmitLeaveMutation } from '@/features/leave/hooks/use-leave-mutations';
 import { type SubmitLeaveInput } from '@/features/leave/types/leave';
 import { submitLeaveSchema } from '@/features/leave/validation/submit-leave-schema';
+import { useAntdMessage } from '@/hooks/use-antd-message';
 
 export default function ApplyLeavePage() {
   const mutation = useSubmitLeaveMutation();
-  const {
-    register,
-    control,
-    handleSubmit,
-    reset,
-    setValue,
-    watch,
-    formState: { errors },
-  } = useForm<SubmitLeaveInput>({
-    resolver: yupResolver(submitLeaveSchema),
-    defaultValues: { dayType: 'FULL' },
+  const message = useAntdMessage();
+  const formik = useFormik<SubmitLeaveInput>({
+    initialValues: { dayType: 'FULL', startDate: '', endDate: '', reason: '' },
+    validationSchema: submitLeaveSchema,
+    onSubmit: (input, { resetForm, setSubmitting }) => {
+      mutation.mutate(
+        { ...input, reason: input.reason.trim() },
+        {
+          onSuccess: () => {
+            resetForm();
+            void message.success('Leave request submitted.');
+          },
+          onError: (error) => {
+            void message.error(error.message);
+          },
+          onSettled: () => setSubmitting(false),
+        }
+      );
+    },
   });
-  const dayType = watch('dayType');
-  const startDate = watch('startDate');
-
-  useEffect(() => {
-    if (dayType !== 'FULL' && startDate) {
-      setValue('endDate', startDate, { shouldValidate: true });
-    }
-  }, [dayType, setValue, startDate]);
-
-  const onSubmit: SubmitHandler<SubmitLeaveInput> = (input) => {
-    mutation.mutate(input, { onSuccess: () => reset() });
-  };
+  const { dayType, startDate } = formik.values;
 
   return (
     <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
@@ -50,9 +47,7 @@ export default function ApplyLeavePage() {
       <form
         className="mt-7 space-y-5"
         noValidate
-        onSubmit={(event) => {
-          void handleSubmit(onSubmit)(event);
-        }}
+        onSubmit={formik.handleSubmit}
       >
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -62,28 +57,32 @@ export default function ApplyLeavePage() {
             >
               Day type
             </label>
-            <Controller
-              control={control}
-              name="dayType"
-              render={({ field }) => (
-                <Select
-                  aria-invalid={Boolean(errors.dayType)}
-                  className="w-full"
-                  id="dayType"
-                  onChange={field.onChange}
-                  options={[
-                    { value: 'FULL', label: 'Full day' },
-                    { value: 'HALF_FIRST', label: 'First half' },
-                    { value: 'HALF_SECOND', label: 'Second half' },
-                  ]}
-                  status={errors.dayType ? 'error' : undefined}
-                  value={field.value}
-                />
-              )}
+            <Select
+              aria-invalid={Boolean(formik.touched.dayType && formik.errors.dayType)}
+              className="w-full"
+              id="dayType"
+              onBlur={() => void formik.setFieldTouched('dayType', true)}
+              onChange={(value: SubmitLeaveInput['dayType']) => {
+                void formik.setFieldValue('dayType', value);
+                if (value !== 'FULL' && startDate) {
+                  void formik.setFieldValue('endDate', startDate, true);
+                }
+              }}
+              options={[
+                { value: 'FULL', label: 'Full day' },
+                { value: 'HALF_FIRST', label: 'First half' },
+                { value: 'HALF_SECOND', label: 'Second half' },
+              ]}
+              status={
+                formik.touched.dayType && formik.errors.dayType
+                  ? 'error'
+                  : undefined
+              }
+              value={dayType}
             />
-            {errors.dayType && (
+            {formik.touched.dayType && formik.errors.dayType && (
               <p className="mt-1 text-sm text-red-600">
-                {errors.dayType.message}
+                {formik.errors.dayType}
               </p>
             )}
           </div>
@@ -94,16 +93,32 @@ export default function ApplyLeavePage() {
             >
               First day
             </label>
-            <input
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
+            <DatePicker
+              aria-invalid={Boolean(
+                formik.touched.startDate && formik.errors.startDate
+              )}
+              className="w-full"
+              format="YYYY-MM-DD"
               id="startDate"
-              type="date"
-              {...register('startDate')}
-              aria-invalid={Boolean(errors.startDate)}
+              onBlur={() => void formik.setFieldTouched('startDate', true)}
+              onChange={(date) => {
+                const nextStartDate = date?.format('YYYY-MM-DD') ?? '';
+                void formik.setFieldValue('startDate', nextStartDate);
+                if (dayType !== 'FULL') {
+                  void formik.setFieldValue('endDate', nextStartDate, true);
+                }
+              }}
+              placeholder="Select date"
+              status={
+                formik.touched.startDate && formik.errors.startDate
+                  ? 'error'
+                  : undefined
+              }
+              value={startDate ? dayjs(startDate) : null}
             />
-            {errors.startDate && (
+            {formik.touched.startDate && formik.errors.startDate && (
               <p className="mt-1 text-sm text-red-600">
-                {errors.startDate.message}
+                {formik.errors.startDate}
               </p>
             )}
           </div>
@@ -115,29 +130,49 @@ export default function ApplyLeavePage() {
               Last day
             </label>
             {dayType !== 'FULL' ? (
-              <>
-                <input
-                  aria-invalid={Boolean(errors.endDate)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10 disabled:cursor-not-allowed disabled:bg-slate-100"
-                  disabled
-                  id="endDate"
-                  type="date"
-                  value={startDate ?? ''}
-                />
-                <input type="hidden" {...register('endDate')} />
-              </>
-            ) : (
-              <input
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
+              <DatePicker
+                aria-invalid={Boolean(
+                  formik.touched.endDate && formik.errors.endDate
+                )}
+                className="w-full"
+                disabled
+                format="YYYY-MM-DD"
                 id="endDate"
-                type="date"
-                {...register('endDate')}
-                aria-invalid={Boolean(errors.endDate)}
+                placeholder="Select date"
+                status={
+                  formik.touched.endDate && formik.errors.endDate
+                    ? 'error'
+                    : undefined
+                }
+                value={startDate ? dayjs(startDate) : null}
+              />
+            ) : (
+              <DatePicker
+                aria-invalid={Boolean(
+                  formik.touched.endDate && formik.errors.endDate
+                )}
+                className="w-full"
+                format="YYYY-MM-DD"
+                id="endDate"
+                onBlur={() => void formik.setFieldTouched('endDate', true)}
+                onChange={(date) =>
+                  void formik.setFieldValue(
+                    'endDate',
+                    date?.format('YYYY-MM-DD') ?? ''
+                  )
+                }
+                placeholder="Select date"
+                status={
+                  formik.touched.endDate && formik.errors.endDate
+                    ? 'error'
+                    : undefined
+                }
+                value={formik.values.endDate ? dayjs(formik.values.endDate) : null}
               />
             )}
-            {errors.endDate && (
+            {formik.touched.endDate && formik.errors.endDate && (
               <p className="mt-1 text-sm text-red-600">
-                {errors.endDate.message}
+                {formik.errors.endDate}
               </p>
             )}
           </div>
@@ -154,25 +189,22 @@ export default function ApplyLeavePage() {
             className="min-h-32 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
             id="reason"
             maxLength={1000}
-            {...register('reason')}
-            aria-invalid={Boolean(errors.reason)}
+            name="reason"
+            onBlur={formik.handleBlur}
+            onChange={formik.handleChange}
+            value={formik.values.reason}
+            aria-invalid={Boolean(formik.touched.reason && formik.errors.reason)}
           />
-          {errors.reason && (
-            <p className="mt-1 text-sm text-red-600">{errors.reason.message}</p>
+          {formik.touched.reason && formik.errors.reason && (
+            <p className="mt-1 text-sm text-red-600">{formik.errors.reason}</p>
           )}
         </div>
-
-        {mutation.isError && (
-          <p className="text-sm text-red-700" role="alert">
-            {mutation.error.message}
-          </p>
-        )}
-        {mutation.isSuccess && (
-          <p className="text-sm text-emerald-700" role="status">
-            Leave request submitted.
-          </p>
-        )}
-        <Button htmlType="submit" loading={mutation.isPending} type="primary">
+        <Button
+          disabled={formik.isSubmitting}
+          htmlType="submit"
+          loading={mutation.isPending}
+          type="primary"
+        >
           Submit request
         </Button>
       </form>

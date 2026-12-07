@@ -1,7 +1,7 @@
-import { type SubmitHandler, useForm } from 'react-hook-form';
+import { useFormik } from 'formik';
 import { Link, useLocation } from 'react-router-dom';
-import { yupResolver } from '@hookform/resolvers/yup';
 
+import { useAntdMessage } from '@/hooks/use-antd-message';
 import AuthLayout from '../components/auth-layout';
 import { useLoginMutation } from '../hooks/use-login-mutation';
 import { type LoginCredentials } from '../types/auth';
@@ -21,16 +21,26 @@ export default function LoginPage() {
       passwordChangedSuccess?: boolean;
     } | null
   )?.passwordChangedSuccess;
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<LoginCredentials>({ resolver: yupResolver(loginSchema) });
+  const message = useAntdMessage();
   const mutation = useLoginMutation();
-
-  const onSubmit: SubmitHandler<LoginCredentials> = (credentials) => {
-    mutation.mutate(credentials);
-  };
+  const formik = useFormik<LoginCredentials>({
+    initialValues: { email: '', password: '' },
+    validationSchema: loginSchema,
+    onSubmit: (credentials, { setSubmitting }) => {
+      mutation.mutate(
+        { ...credentials, email: credentials.email.trim().toLowerCase() },
+        {
+          onSuccess: () => {
+            void message.success('Signed in successfully.');
+          },
+          onError: (error) => {
+            void message.error(error.message);
+          },
+          onSettled: () => setSubmitting(false),
+        }
+      );
+    },
+  });
 
   return (
     <AuthLayout>
@@ -44,13 +54,7 @@ export default function LoginPage() {
         </p>
       )}
 
-      <form
-        className="mt-5 space-y-4"
-        noValidate
-        onSubmit={(event) => {
-          void handleSubmit(onSubmit)(event);
-        }}
-      >
+      <form className="mt-5 space-y-4" noValidate onSubmit={formik.handleSubmit}>
         <div>
           <label className="auth-label" htmlFor="email">
             Email address
@@ -59,15 +63,22 @@ export default function LoginPage() {
             autoComplete="email"
             className="auth-input"
             id="email"
+            name="email"
+            onBlur={formik.handleBlur}
+            onChange={formik.handleChange}
             placeholder="you@company.com"
             type="email"
-            {...register('email')}
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? 'email-error' : undefined}
+            value={formik.values.email}
+            aria-invalid={Boolean(formik.touched.email && formik.errors.email)}
+            aria-describedby={
+              formik.touched.email && formik.errors.email
+                ? 'email-error'
+                : undefined
+            }
           />
-          {errors.email && (
+          {formik.touched.email && formik.errors.email && (
             <p className="mt-1.5 text-sm text-red-600" id="email-error">
-              {errors.email.message}
+              {formik.errors.email}
             </p>
           )}
         </div>
@@ -80,15 +91,24 @@ export default function LoginPage() {
             autoComplete="current-password"
             className="auth-input"
             id="password"
+            name="password"
+            onBlur={formik.handleBlur}
+            onChange={formik.handleChange}
             placeholder="Enter your password"
             type="password"
-            {...register('password')}
-            aria-invalid={Boolean(errors.password)}
-            aria-describedby={errors.password ? 'password-error' : undefined}
+            value={formik.values.password}
+            aria-invalid={Boolean(
+              formik.touched.password && formik.errors.password
+            )}
+            aria-describedby={
+              formik.touched.password && formik.errors.password
+                ? 'password-error'
+                : undefined
+            }
           />
-          {errors.password && (
+          {formik.touched.password && formik.errors.password && (
             <p className="mt-1.5 text-sm text-red-600" id="password-error">
-              {errors.password.message}
+              {formik.errors.password}
             </p>
           )}
           <div className="mt-4 text-right">
@@ -98,18 +118,9 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {mutation.isError && (
-          <p
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-            role="alert"
-          >
-            {mutation.error.message}
-          </p>
-        )}
-
         <button
           className="auth-submit"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || formik.isSubmitting}
           type="submit"
         >
           {mutation.isPending ? 'Signing in…' : 'Sign in'}

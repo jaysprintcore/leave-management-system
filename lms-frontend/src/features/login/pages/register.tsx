@@ -1,23 +1,37 @@
-import { type SubmitHandler, useForm } from 'react-hook-form';
+import { useFormik } from 'formik';
 import { Link } from 'react-router-dom';
-import { yupResolver } from '@hookform/resolvers/yup';
 
+import { useAntdMessage } from '@/hooks/use-antd-message';
 import AuthLayout from '../components/auth-layout';
 import { useRegisterMutation } from '../hooks/use-register-mutation';
 import { type RegisterCredentials } from '../types/auth';
 import { registerSchema } from '../validation/register-schema';
 
 export default function RegisterPage() {
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<RegisterCredentials>({ resolver: yupResolver(registerSchema) });
+  const message = useAntdMessage();
   const mutation = useRegisterMutation();
-
-  const onSubmit: SubmitHandler<RegisterCredentials> = (credentials) => {
-    mutation.mutate(credentials);
-  };
+  const formik = useFormik<RegisterCredentials>({
+    initialValues: { firstName: '', email: '', password: '', password2: '' },
+    validationSchema: registerSchema,
+    onSubmit: (credentials, { setSubmitting }) => {
+      mutation.mutate(
+        {
+          ...credentials,
+          firstName: credentials.firstName.trim(),
+          email: credentials.email.trim().toLowerCase(),
+        },
+        {
+          onSuccess: () => {
+            void message.success('Account created successfully.');
+          },
+          onError: (error) => {
+            void message.error(error.message);
+          },
+          onSettled: () => setSubmitting(false),
+        }
+      );
+    },
+  });
 
   return (
     <AuthLayout>
@@ -31,13 +45,7 @@ export default function RegisterPage() {
         </Link>
       </div>
 
-      <form
-        className="mt-5 space-y-4"
-        noValidate
-        onSubmit={(event) => {
-          void handleSubmit(onSubmit)(event);
-        }}
-      >
+      <form className="mt-5 space-y-4" noValidate onSubmit={formik.handleSubmit}>
         <div>
           <label className="auth-label" htmlFor="firstName">
             Full name
@@ -46,12 +54,17 @@ export default function RegisterPage() {
             autoComplete="name"
             className="auth-input"
             id="firstName"
-            {...register('firstName')}
-            aria-invalid={Boolean(errors.firstName)}
+            name="firstName"
+            onBlur={formik.handleBlur}
+            onChange={formik.handleChange}
+            value={formik.values.firstName}
+            aria-invalid={Boolean(
+              formik.touched.firstName && formik.errors.firstName
+            )}
           />
-          {errors.firstName && (
+          {formik.touched.firstName && formik.errors.firstName && (
             <p className="mt-1.5 text-sm text-red-600" role="alert">
-              {errors.firstName.message}
+              {formik.errors.firstName}
             </p>
           )}
         </div>
@@ -65,12 +78,15 @@ export default function RegisterPage() {
             className="auth-input"
             id="email"
             type="email"
-            {...register('email')}
-            aria-invalid={Boolean(errors.email)}
+            name="email"
+            onBlur={formik.handleBlur}
+            onChange={formik.handleChange}
+            value={formik.values.email}
+            aria-invalid={Boolean(formik.touched.email && formik.errors.email)}
           />
-          {errors.email && (
+          {formik.touched.email && formik.errors.email && (
             <p className="mt-1.5 text-sm text-red-600" role="alert">
-              {errors.email.message}
+              {formik.errors.email}
             </p>
           )}
         </div>
@@ -84,12 +100,17 @@ export default function RegisterPage() {
             className="auth-input"
             id="password"
             type="password"
-            {...register('password')}
-            aria-invalid={Boolean(errors.password)}
+            name="password"
+            onBlur={formik.handleBlur}
+            onChange={formik.handleChange}
+            value={formik.values.password}
+            aria-invalid={Boolean(
+              formik.touched.password && formik.errors.password
+            )}
           />
-          {errors.password && (
+          {formik.touched.password && formik.errors.password && (
             <p className="mt-1.5 text-sm text-red-600" role="alert">
-              {errors.password.message}
+              {formik.errors.password}
             </p>
           )}
           <p className="mt-1.5 text-xs leading-5 text-slate-500">
@@ -107,28 +128,24 @@ export default function RegisterPage() {
             className="auth-input"
             id="password2"
             type="password"
-            {...register('password2')}
-            aria-invalid={Boolean(errors.password2)}
+            name="password2"
+            onBlur={formik.handleBlur}
+            onChange={formik.handleChange}
+            value={formik.values.password2}
+            aria-invalid={Boolean(
+              formik.touched.password2 && formik.errors.password2
+            )}
           />
-          {errors.password2 && (
+          {formik.touched.password2 && formik.errors.password2 && (
             <p className="mt-1.5 text-sm text-red-600" role="alert">
-              {errors.password2.message}
+              {formik.errors.password2}
             </p>
           )}
         </div>
 
-        {mutation.isError && (
-          <p
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-            role="alert"
-          >
-            {mutation.error.message}
-          </p>
-        )}
-
         <button
           className="auth-submit"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || formik.isSubmitting}
           type="submit"
         >
           {mutation.isPending ? 'Creating account…' : 'Create account'}
