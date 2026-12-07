@@ -1,4 +1,7 @@
-import { type UserRole } from '@/features/login/types/auth';
+import {
+  type ExperienceCategory,
+  type UserRole,
+} from '@/features/login/types/auth';
 
 export interface EmployeeListQuery {
   page: number;
@@ -15,6 +18,9 @@ export interface Employee {
   role: UserRole;
   isActive: boolean;
   createdAt: string;
+  position?: string | null;
+  experienceCategory?: ExperienceCategory | null;
+  profilePictureUrl?: string | null;
 }
 
 export interface EmployeeDetails {

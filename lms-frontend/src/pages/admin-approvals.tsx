@@ -1,4 +1,4 @@
-import { Button, Input, Modal, Pagination } from 'antd';
+import { Button, Input, Modal, Pagination, Select } from 'antd';
 import { useState } from 'react';
 
 import {
@@ -77,21 +77,19 @@ export default function AdminApprovalsPage() {
       <div className="flex flex-wrap items-end gap-3 rounded-xl bg-white p-4">
         <label className="text-sm text-slate-700">
           Status
-          <select
-            className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-            onChange={(event) =>
-              changeFilter(() =>
-                setStatus(event.target.value as LeaveStatus | 'ALL')
-              )
-            }
+          <Select<LeaveStatus | 'ALL'>
+            aria-label="Status filter"
+            className="ml-2 w-40"
+            onChange={(value) => changeFilter(() => setStatus(value))}
+            options={[
+              { value: 'PENDING', label: 'Pending' },
+              { value: 'ALL', label: 'All statuses' },
+              { value: 'APPROVED', label: 'Approved' },
+              { value: 'REJECTED', label: 'Rejected' },
+              { value: 'CANCELLED', label: 'Cancelled' },
+            ]}
             value={status}
-          >
-            <option value="PENDING">Pending</option>
-            <option value="ALL">All statuses</option>
-            <option value="APPROVED">Approved</option>
-            <option value="REJECTED">Rejected</option>
-            <option value="CANCELLED">Cancelled</option>
-          </select>
+          />
         </label>
       </div>
 

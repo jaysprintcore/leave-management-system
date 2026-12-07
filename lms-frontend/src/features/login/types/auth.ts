@@ -32,9 +32,19 @@ export interface AuthTokenResponse {
 
 export type UserRole = 'USER' | 'ADMIN';
 
+export type ExperienceCategory =
+  | 'ZERO_TO_THREE'
+  | 'THREE_TO_FIVE'
+  | 'FIVE_TO_TEN'
+  | 'TEN_PLUS';
+
 export interface AuthUser {
   id: string;
   fullName: string;
   email: string;
   role: UserRole;
+  position: string | null;
+  experienceCategory: ExperienceCategory | null;
+  profilePictureUrl: string | null;
+  createdAt: string;
 }

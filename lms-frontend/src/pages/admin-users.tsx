@@ -2,9 +2,11 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { DeleteOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   Button,
+  Avatar,
   Modal,
   Pagination,
   Popconfirm,
+  Select,
   Space,
   Switch,
   Tooltip,
@@ -26,6 +28,10 @@ import {
 } from '@/features/admin/types/admin';
 import { createEmployeeSchema } from '@/features/admin/validation/create-employee-schema';
 import useDebounce from '@/hooks/use-debounce';
+import {
+  getExperienceCategoryLabel,
+  getUserInitials,
+} from '@/features/profile/types/profile';
 
 function formatCreatedAt(value: string): string {
   return new Date(value).toLocaleDateString();
@@ -47,9 +53,25 @@ function EmployeeRow({
   return (
     <tr className="border-t border-slate-100">
       <td className="px-4 py-3 font-medium text-slate-900">
-        {employee.fullName}
+        <span className="inline-flex items-center gap-2">
+          <Avatar
+            alt={`${employee.fullName} profile picture`}
+            className="bg-brand-subtle text-brand-active"
+            size="small"
+            src={employee.profilePictureUrl}
+          >
+            {getUserInitials(employee.fullName)}
+          </Avatar>
+          {employee.fullName}
+        </span>
       </td>
       <td className="px-4 py-3 text-slate-600">{employee.email}</td>
+      <td className="px-4 py-3 text-slate-600">
+        {employee.position || 'Not set'}
+      </td>
+      <td className="px-4 py-3 text-slate-600">
+        {getExperienceCategoryLabel(employee.experienceCategory)}
+      </td>
       <td className="px-4 py-3 text-slate-600">
         {employee.role === 'ADMIN' ? 'Administrator' : 'Employee'}
       </td>
@@ -216,33 +238,33 @@ export default function AdminUsersPage() {
           </label>
           <label className="text-sm text-slate-700">
             Role
-            <select
-              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-              onChange={(event) =>
-                changeFilter(() =>
-                  setRole(event.target.value as EmployeeListQuery['role'])
-                )
-              }
+            <Select<EmployeeListQuery['role']>
+              aria-label="Role filter"
+              className="ml-2 w-36"
+              onChange={(value) => changeFilter(() => setRole(value))}
+              options={[
+                { value: 'USER', label: 'Employee' },
+                { value: 'ADMIN', label: 'Admin' },
+                { value: 'ALL', label: 'All roles' },
+              ]}
               value={role}
-            >
-              <option value="USER">Employee</option>
-              <option value="ADMIN">Admin</option>
-              <option value="ALL">All roles</option>
-            </select>
+            />
           </label>
           <label className="text-sm text-slate-700">
             Status
-            <select
-              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
-              onChange={(event) =>
-                changeFilter(() => setIsActive(event.target.value))
+            <Select
+              aria-label="Status filter"
+              className="ml-2 w-36"
+              onChange={(value: string) =>
+                changeFilter(() => setIsActive(value))
               }
+              options={[
+                { value: '', label: 'All statuses' },
+                { value: 'true', label: 'Active' },
+                { value: 'false', label: 'Inactive' },
+              ]}
               value={isActive}
-            >
-              <option value="">All statuses</option>
-              <option value="true">Active</option>
-              <option value="false">Inactive</option>
-            </select>
+            />
           </label>
         </div>
         {employeesQuery.isLoading ? (
@@ -259,11 +281,13 @@ export default function AdminUsersPage() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[980px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Name</th>
                   <th className="px-4 py-3 font-semibold">Email</th>
+                  <th className="px-4 py-3 font-semibold">Position</th>
+                  <th className="px-4 py-3 font-semibold">Experience</th>
                   <th className="px-4 py-3 font-semibold">Role</th>
                   <th className="px-4 py-3 font-semibold">Created</th>
                   <th className="px-4 py-3 font-semibold">Status</th>

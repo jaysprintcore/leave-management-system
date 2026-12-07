@@ -15,6 +15,7 @@ import BalancePage from '@/pages/balance';
 import DashboardPage from '@/pages/dashboard';
 import FeatureComingSoonPage from '@/pages/feature-coming-soon';
 import MyLeavePage from '@/pages/my-leave';
+import ProfilePage from '@/features/profile/pages/profile';
 
 import AdminRoute from './admin-route';
 import PrivateRoute from './private-route';
@@ -37,6 +38,7 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { path: '/', element: <DashboardPage /> },
+          { path: '/profile', element: <ProfilePage /> },
           {
             element: <AdminRoute />,
             children: [

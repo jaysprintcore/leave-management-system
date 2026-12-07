@@ -1,7 +1,7 @@
 import { yupResolver } from '@hookform/resolvers/yup';
-import { Button } from 'antd';
+import { Button, Select } from 'antd';
 import { useEffect } from 'react';
-import { type SubmitHandler, useForm } from 'react-hook-form';
+import { Controller, type SubmitHandler, useForm } from 'react-hook-form';
 
 import { useSubmitLeaveMutation } from '@/features/leave/hooks/use-leave-mutations';
 import { type SubmitLeaveInput } from '@/features/leave/types/leave';
@@ -11,6 +11,7 @@ export default function ApplyLeavePage() {
   const mutation = useSubmitLeaveMutation();
   const {
     register,
+    control,
     handleSubmit,
     reset,
     setValue,
@@ -61,16 +62,25 @@ export default function ApplyLeavePage() {
             >
               Day type
             </label>
-            <select
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
-              id="dayType"
-              {...register('dayType')}
-              aria-invalid={Boolean(errors.dayType)}
-            >
-              <option value="FULL">Full day</option>
-              <option value="HALF_FIRST">First half</option>
-              <option value="HALF_SECOND">Second half</option>
-            </select>
+            <Controller
+              control={control}
+              name="dayType"
+              render={({ field }) => (
+                <Select
+                  aria-invalid={Boolean(errors.dayType)}
+                  className="w-full"
+                  id="dayType"
+                  onChange={field.onChange}
+                  options={[
+                    { value: 'FULL', label: 'Full day' },
+                    { value: 'HALF_FIRST', label: 'First half' },
+                    { value: 'HALF_SECOND', label: 'Second half' },
+                  ]}
+                  status={errors.dayType ? 'error' : undefined}
+                  value={field.value}
+                />
+              )}
+            />
             {errors.dayType && (
               <p className="mt-1 text-sm text-red-600">
                 {errors.dayType.message}

@@ -10,8 +10,17 @@ import { loginSchema } from '../validation/login-schema';
 export default function LoginPage() {
   const location = useLocation();
   const passwordResetSuccess = (
-    location.state as { passwordResetSuccess?: boolean } | null
+    location.state as {
+      passwordResetSuccess?: boolean;
+      passwordChangedSuccess?: boolean;
+    } | null
   )?.passwordResetSuccess;
+  const passwordChangedSuccess = (
+    location.state as {
+      passwordResetSuccess?: boolean;
+      passwordChangedSuccess?: boolean;
+    } | null
+  )?.passwordChangedSuccess;
   const {
     register,
     handleSubmit,
@@ -26,12 +35,12 @@ export default function LoginPage() {
   return (
     <AuthLayout>
       <h2 className="auth-title">Login</h2>
-      {passwordResetSuccess && (
+      {(passwordResetSuccess || passwordChangedSuccess) && (
         <p
           className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
           role="status"
         >
-          Password changed. Please sign in.
+          Password updated. Please sign in.
         </p>
       )}
 

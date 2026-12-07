@@ -1,9 +1,10 @@
-import { LogoutOutlined, MenuOutlined } from '@ant-design/icons';
+import { MenuOutlined } from '@ant-design/icons';
 import { Avatar, Button } from 'antd';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 import { useCurrentUserQuery } from '@/features/login/hooks/use-current-user-query';
-import { useLogout } from '@/features/login/hooks/use-logout';
+import { getUserInitials } from '@/features/profile/types/profile';
+import UserMenu from './user-menu';
 
 export default function Header({
   onToggleNavigation,
@@ -13,13 +14,6 @@ export default function Header({
   navigationOpen: boolean;
 }) {
   const { data: user } = useCurrentUserQuery();
-  const logout = useLogout();
-  const navigate = useNavigate();
-
-  const handleLogout = () => {
-    logout();
-    void navigate('/login', { replace: true });
-  };
 
   return (
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
@@ -48,8 +42,12 @@ export default function Header({
         <div className="flex items-center gap-3">
           {user && (
             <div className="hidden items-center gap-2 sm:flex">
-              <Avatar className="bg-brand-subtle text-brand-active">
-                {user.fullName.trim().charAt(0).toUpperCase()}
+              <Avatar
+                alt={`${user.fullName} profile picture`}
+                className="bg-brand-subtle text-brand-active"
+                src={user.profilePictureUrl ?? undefined}
+              >
+                {getUserInitials(user.fullName)}
               </Avatar>
               <div>
                 <span className="block max-w-48 truncate text-sm font-medium text-slate-700">
@@ -61,11 +59,7 @@ export default function Header({
               </div>
             </div>
           )}
-          <Button
-            icon={<LogoutOutlined />}
-            onClick={handleLogout}
-            type="text"
-          ></Button>
+          <UserMenu user={user} />
         </div>
       </div>
     </header>

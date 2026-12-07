@@ -1,6 +1,11 @@
 import { Link, useParams } from 'react-router-dom';
+import { Avatar } from 'antd';
 
 import { useEmployeeDetailsQuery } from '@/features/admin/hooks/use-employee-details';
+import {
+  getExperienceCategoryLabel,
+  getUserInitials,
+} from '@/features/profile/types/profile';
 
 function formatBalance(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -49,12 +54,38 @@ export default function AdminEmployeeDetailsPage() {
             <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand-active">
               Employee details
             </p>
-            <h1 className="mt-2 text-3xl font-semibold text-slate-950">
-              {employeeQuery.data.employee.fullName}
-            </h1>
+            <div className="mt-2 flex items-center gap-3">
+              <Avatar
+                alt={`${employeeQuery.data.employee.fullName} profile picture`}
+                className="bg-brand-subtle text-brand-active"
+                size={48}
+                src={employeeQuery.data.employee.profilePictureUrl}
+              >
+                {getUserInitials(employeeQuery.data.employee.fullName)}
+              </Avatar>
+              <h1 className="text-3xl font-semibold text-slate-950">
+                {employeeQuery.data.employee.fullName}
+              </h1>
+            </div>
             <p className="mt-2 text-sm text-slate-600">
               {employeeQuery.data.employee.email}
             </p>
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div>
+                <dt className="text-sm text-slate-500">Position</dt>
+                <dd className="font-medium text-slate-900">
+                  {employeeQuery.data.employee.position || 'Not set'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm text-slate-500">Experience</dt>
+                <dd className="font-medium text-slate-900">
+                  {getExperienceCategoryLabel(
+                    employeeQuery.data.employee.experienceCategory
+                  )}
+                </dd>
+              </div>
+            </dl>
             <span
               className={`mt-4 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
                 employeeQuery.data.employee.isActive

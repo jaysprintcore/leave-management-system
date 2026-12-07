@@ -15,12 +15,12 @@ export const typography = {
 } as const;
 
 export const brandColors = {
-  primary: 'var(--color-brand-primary)',
-  hover: 'var(--color-brand-hover)',
-  active: 'var(--color-brand-active)',
-  border: 'var(--color-brand-border)',
-  subtle: 'var(--color-brand-subtle)',
-  page: 'var(--color-brand-page)',
+  primary: '#0EA5E9',
+  hover: '#0284C7',
+  active: '#0369A1',
+  border: '#7DD3FC',
+  subtle: '#E0F2FE',
+  page: '#F0F9FF',
 } as const;
 
 export const appTheme: ThemeConfig = {
