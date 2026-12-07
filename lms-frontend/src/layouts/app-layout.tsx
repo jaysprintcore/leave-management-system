@@ -73,7 +73,7 @@ export default function AppLayout() {
                 className={({ isActive }) =>
                   `block rounded-xl px-4 py-3 text-sm font-medium transition ${
                     isActive
-                      ? 'bg-brand-subtle text-brand-active'
+                      ? '!bg-brand-subtle text-brand-active'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'
                   }`
                 }

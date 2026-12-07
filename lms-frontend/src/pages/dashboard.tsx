@@ -77,7 +77,7 @@ export default function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-3">
           {workflowCards.map((card) => (
             <Link
-              className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-border hover:shadow-md"
+              className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-border hover:shadow-md"
               key={card.title}
               to={card.to}
             >
