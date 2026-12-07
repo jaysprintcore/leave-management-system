@@ -1,5 +1,8 @@
+import { Alert, Card, Empty, Spin } from 'antd';
+import dayjs from 'dayjs';
 import { Link, Navigate } from 'react-router-dom';
 
+import { useUpcomingHolidaysQuery } from '@/features/holiday/hooks/use-holidays';
 import { useCurrentUserQuery } from '@/features/login/hooks/use-current-user-query';
 
 const workflowCards = [
@@ -23,14 +26,16 @@ const workflowCards = [
   },
   {
     title: 'Holiday calendar',
-    description: 'See holidays used in working-day calculations.',
+    description: 'Browse holidays and see their impact on leave planning.',
     to: '/holidays',
-    available: false,
+    available: true,
   },
 ];
 
 export default function DashboardPage() {
   const { data: user, error, isLoading } = useCurrentUserQuery();
+  const upcomingHolidaysQuery = useUpcomingHolidaysQuery(5);
+  const upcomingHolidays = upcomingHolidaysQuery.data ?? [];
 
   if (user?.role === 'ADMIN') {
     return <Navigate replace to="/admin" />;
@@ -100,6 +105,45 @@ export default function DashboardPage() {
           ))}
         </div>
       </section>
+
+      <Card
+        title="Upcoming holidays"
+        extra={
+          <Link className="text-sm font-medium text-brand-active" to="/holidays">
+            View calendar
+          </Link>
+        }
+      >
+        {upcomingHolidaysQuery.isLoading ? (
+          <div className="py-5 text-center">
+            <Spin />
+          </div>
+        ) : upcomingHolidaysQuery.isError ? (
+          <Alert message={upcomingHolidaysQuery.error.message} type="error" />
+        ) : upcomingHolidays.length === 0 ? (
+          <Empty
+            description="There are no upcoming holidays yet."
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+          />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {upcomingHolidays.map(holiday => (
+              <li
+                className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
+                key={holiday.id}
+              >
+                <span className="font-medium text-slate-900">{holiday.name}</span>
+                <time
+                  className="shrink-0 text-sm text-slate-500"
+                  dateTime={holiday.date}
+                >
+                  {dayjs(holiday.date).format('ddd, D MMM')}
+                </time>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }

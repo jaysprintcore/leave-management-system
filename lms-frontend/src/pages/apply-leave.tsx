@@ -1,15 +1,28 @@
 import { Button, DatePicker, Select } from 'antd';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { useFormik } from 'formik';
+import { useState } from 'react';
 
+import {
+  useHolidaysQuery,
+  useLeavePreviewQuery,
+} from '@/features/holiday/hooks/use-holidays';
 import { useSubmitLeaveMutation } from '@/features/leave/hooks/use-leave-mutations';
 import { type SubmitLeaveInput } from '@/features/leave/types/leave';
 import { submitLeaveSchema } from '@/features/leave/validation/submit-leave-schema';
+import useDebounce from '@/hooks/use-debounce';
 import { useAntdMessage } from '@/hooks/use-antd-message';
 
 export default function ApplyLeavePage() {
   const mutation = useSubmitLeaveMutation();
   const message = useAntdMessage();
+  const [datePickerYear, setDatePickerYear] = useState(
+    new Date().getUTCFullYear()
+  );
+  const holidaysQuery = useHolidaysQuery(datePickerYear);
+  const holidayDateSet = new Set(
+    (holidaysQuery.data ?? []).map(holiday => holiday.date)
+  );
   const formik = useFormik<SubmitLeaveInput>({
     initialValues: { dayType: 'FULL', startDate: '', endDate: '', reason: '' },
     validationSchema: submitLeaveSchema,
@@ -30,6 +43,28 @@ export default function ApplyLeavePage() {
     },
   });
   const { dayType, startDate } = formik.values;
+  const debouncedStartDate = useDebounce(formik.values.startDate, 350);
+  const debouncedEndDate = useDebounce(formik.values.endDate, 350);
+  const debouncedDayType = useDebounce(formik.values.dayType, 350);
+  const previewReady =
+    Boolean(debouncedStartDate && debouncedEndDate) &&
+    debouncedStartDate <= debouncedEndDate &&
+    debouncedStartDate.slice(0, 4) === debouncedEndDate.slice(0, 4) &&
+    (debouncedDayType === 'FULL' || debouncedStartDate === debouncedEndDate);
+  const leavePreviewQuery = useLeavePreviewQuery(
+    previewReady
+      ? {
+          startDate: debouncedStartDate,
+          endDate: debouncedEndDate,
+          dayType: debouncedDayType,
+        }
+      : null,
+    previewReady
+  );
+  const disableLeaveDate = (date: Dayjs) =>
+    date.day() === 0 ||
+    date.day() === 6 ||
+    holidayDateSet.has(date.format('YYYY-MM-DD'));
 
   return (
     <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
@@ -98,6 +133,7 @@ export default function ApplyLeavePage() {
                 formik.touched.startDate && formik.errors.startDate
               )}
               className="w-full"
+              disabledDate={disableLeaveDate}
               format="YYYY-MM-DD"
               id="startDate"
               onBlur={() => void formik.setFieldTouched('startDate', true)}
@@ -106,6 +142,11 @@ export default function ApplyLeavePage() {
                 void formik.setFieldValue('startDate', nextStartDate);
                 if (dayType !== 'FULL') {
                   void formik.setFieldValue('endDate', nextStartDate, true);
+                }
+              }}
+              onPanelChange={(date) => {
+                if (date) {
+                  setDatePickerYear(date.year());
                 }
               }}
               placeholder="Select date"
@@ -136,6 +177,7 @@ export default function ApplyLeavePage() {
                 )}
                 className="w-full"
                 disabled
+                disabledDate={disableLeaveDate}
                 format="YYYY-MM-DD"
                 id="endDate"
                 placeholder="Select date"
@@ -152,6 +194,7 @@ export default function ApplyLeavePage() {
                   formik.touched.endDate && formik.errors.endDate
                 )}
                 className="w-full"
+                disabledDate={disableLeaveDate}
                 format="YYYY-MM-DD"
                 id="endDate"
                 onBlur={() => void formik.setFieldTouched('endDate', true)}
@@ -161,6 +204,11 @@ export default function ApplyLeavePage() {
                     date?.format('YYYY-MM-DD') ?? ''
                   )
                 }
+                onPanelChange={(date) => {
+                  if (date) {
+                    setDatePickerYear(date.year());
+                  }
+                }}
                 placeholder="Select date"
                 status={
                   formik.touched.endDate && formik.errors.endDate
@@ -177,6 +225,48 @@ export default function ApplyLeavePage() {
             )}
           </div>
         </div>
+
+        {(leavePreviewQuery.isLoading || leavePreviewQuery.data) && (
+          <div className="rounded-lg border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-slate-700">
+            {leavePreviewQuery.isLoading ? (
+              <p role="status">Calculating working days…</p>
+            ) : leavePreviewQuery.data?.workingDays === 0 ? (
+              <p role="status">
+                These dates contain no working days. Weekends and holidays
+                cannot be used for leave.
+              </p>
+            ) : (
+              <>
+                <p>
+                  {leavePreviewQuery.data?.workingDays} working day
+                  {leavePreviewQuery.data?.workingDays === 1 ? '' : 's'} will
+                  be counted.
+                </p>
+                {leavePreviewQuery.data?.excluded.length ? (
+                  <p className="mt-1 text-slate-600">
+                    Excluded:{' '}
+                    {leavePreviewQuery.data.excluded
+                      .map(item => {
+                        const reason =
+                          item.reason === 'HOLIDAY'
+                            ? item.name
+                              ? `holiday: ${item.name}`
+                              : 'holiday'
+                            : 'weekend';
+                        return `${dayjs(item.date).format('ddd D MMM')} (${reason})`;
+                      })
+                      .join(', ')}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </div>
+        )}
+        {leavePreviewQuery.isError && (
+          <p className="text-sm text-red-700" role="alert">
+            {leavePreviewQuery.error.message}
+          </p>
+        )}
 
         <div>
           <label
