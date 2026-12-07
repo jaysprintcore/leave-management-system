@@ -58,7 +58,7 @@ export const errorInterceptor = (
     getValidationMessages(response?.error) ??
     response?.message ??
     (error.request
-      ? 'Unable to reach the LMS server. Check your connection.'
+      ? 'Unable to reach the PeopleFlow server. Check your connection.'
       : error.message);
 
   return Promise.reject(new ApiError(message, status, response?.error));

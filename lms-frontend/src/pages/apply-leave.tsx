@@ -35,7 +35,7 @@ export default function ApplyLeavePage() {
 
   return (
     <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-      <p className="text-sm font-semibold uppercase tracking-[0.14em] text-teal-700">
+      <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand-active">
         Employee workspace
       </p>
       <h1 className="mt-2 text-2xl font-semibold text-slate-950">
@@ -62,7 +62,7 @@ export default function ApplyLeavePage() {
               Day type
             </label>
             <select
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
               id="dayType"
               {...register('dayType')}
               aria-invalid={Boolean(errors.dayType)}
@@ -85,7 +85,7 @@ export default function ApplyLeavePage() {
               First day
             </label>
             <input
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
               id="startDate"
               type="date"
               {...register('startDate')}
@@ -108,7 +108,7 @@ export default function ApplyLeavePage() {
               <>
                 <input
                   aria-invalid={Boolean(errors.endDate)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10 disabled:cursor-not-allowed disabled:bg-slate-100"
                   disabled
                   id="endDate"
                   type="date"
@@ -118,7 +118,7 @@ export default function ApplyLeavePage() {
               </>
             ) : (
               <input
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
                 id="endDate"
                 type="date"
                 {...register('endDate')}
@@ -141,7 +141,7 @@ export default function ApplyLeavePage() {
             Reason
           </label>
           <textarea
-            className="min-h-32 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
+            className="min-h-32 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
             id="reason"
             maxLength={1000}
             {...register('reason')}

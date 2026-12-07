@@ -23,24 +23,30 @@ export default function AdminEmployeeDetailsPage() {
   return (
     <div className="space-y-6">
       <Link
-        className="inline-flex text-sm font-medium text-teal-700 hover:text-teal-900"
+        className="inline-flex text-sm font-medium text-brand-active hover:text-brand-active"
         to="/admin/users"
       >
         Back to employee accounts
       </Link>
 
       {employeeQuery.isLoading ? (
-        <p className="rounded-xl bg-white p-6 text-sm text-slate-600" role="status">
+        <p
+          className="rounded-xl bg-white p-6 text-sm text-slate-600"
+          role="status"
+        >
           Loading employee details…
         </p>
       ) : employeeQuery.isError ? (
-        <p className="rounded-xl bg-white p-6 text-sm text-red-700" role="alert">
+        <p
+          className="rounded-xl bg-white p-6 text-sm text-red-700"
+          role="alert"
+        >
           {employeeQuery.error.message}
         </p>
       ) : employeeQuery.data ? (
         <>
           <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-teal-700">
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand-active">
               Employee details
             </p>
             <h1 className="mt-2 text-3xl font-semibold text-slate-950">

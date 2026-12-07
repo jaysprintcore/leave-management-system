@@ -28,7 +28,7 @@ export default function ProfileGate({
             </p>
             <div className="mt-6 flex gap-3">
               <button
-                className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                className="rounded-lg bg-brand-primary px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
                 onClick={onRetry}
                 type="button"
               >

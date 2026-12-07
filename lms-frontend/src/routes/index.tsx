@@ -8,6 +8,7 @@ import AppLayout from '@/layouts/app-layout';
 import AdminApprovalsPage from '@/pages/admin-approvals';
 import AdminDashboardPage from '@/pages/admin-dashboard';
 import AdminEmployeeDetailsPage from '@/pages/admin-employee-details';
+import AdminSettingsPage from '@/pages/admin-settings';
 import AdminUsersPage from '@/pages/admin-users';
 import ApplyLeavePage from '@/pages/apply-leave';
 import BalancePage from '@/pages/balance';
@@ -51,6 +52,10 @@ export const router = createBrowserRouter([
               {
                 path: '/admin/approvals',
                 element: <AdminApprovalsPage />,
+              },
+              {
+                path: '/admin/settings',
+                element: <AdminSettingsPage />,
               },
             ],
           },

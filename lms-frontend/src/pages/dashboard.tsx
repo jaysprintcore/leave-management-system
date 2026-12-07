@@ -38,19 +38,21 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-7">
-      <section className="rounded-2xl bg-slate-900 p-7 text-white sm:p-9">
-        <p className="text-sm font-medium text-teal-300">Employee workspace</p>
+      <section className="rounded-2xl bg-brand-active p-7 text-white sm:p-9">
+        <p className="text-sm font-medium text-brand-subtle">
+          Employee workspace
+        </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
           {isLoading
             ? 'Loading your profile…'
             : `Welcome${user ? `, ${user.fullName}` : ''}`}
         </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-sky-50">
           Submit leave, check your yearly balance, and follow request decisions
           from your employee workspace.
         </p>
         {user && (
-          <p className="mt-5 text-sm text-slate-300">
+          <p className="mt-5 text-sm text-sky-50">
             Signed in as{' '}
             <span className="font-medium text-white">{user.email}</span>
           </p>
@@ -75,11 +77,11 @@ export default function DashboardPage() {
         <div className="grid gap-4 md:grid-cols-3">
           {workflowCards.map((card) => (
             <Link
-              className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-md"
+              className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-border hover:shadow-md"
               key={card.title}
               to={card.to}
             >
-              <p className="font-semibold text-slate-950 group-hover:text-teal-800">
+              <p className="font-semibold text-slate-950 group-hover:text-brand-active">
                 {card.title}
               </p>
               <p className="mt-2 min-h-12 text-sm leading-6 text-slate-600">

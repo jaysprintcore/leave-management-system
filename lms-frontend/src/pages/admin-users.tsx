@@ -1,6 +1,14 @@
 import { yupResolver } from '@hookform/resolvers/yup';
-import { DeleteOutlined, EyeOutlined } from '@ant-design/icons';
-import { Button, Pagination, Popconfirm, Space, Switch, Tooltip } from 'antd';
+import { DeleteOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
+import {
+  Button,
+  Modal,
+  Pagination,
+  Popconfirm,
+  Space,
+  Switch,
+  Tooltip,
+} from 'antd';
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { type SubmitHandler, useForm } from 'react-hook-form';
@@ -12,17 +20,11 @@ import {
   useUpdateEmployeeStatusMutation,
 } from '@/features/admin/hooks/use-employees';
 import {
-  useLeaveSettingsQuery,
-  useUpdateLeaveSettingsMutation,
-} from '@/features/admin/hooks/use-leave-settings';
-import {
   type CreateEmployeeInput,
   type Employee,
   type EmployeeListQuery,
-  type LeaveSettings,
 } from '@/features/admin/types/admin';
 import { createEmployeeSchema } from '@/features/admin/validation/create-employee-schema';
-import { leaveSettingsSchema } from '@/features/admin/validation/leave-settings-schema';
 import useDebounce from '@/hooks/use-debounce';
 
 function formatCreatedAt(value: string): string {
@@ -71,7 +73,7 @@ function EmployeeRow({
             <Tooltip title="View employee details">
               <Link
                 aria-label={`View ${employee.fullName}`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-teal-700"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-brand-active"
                 to={`/admin/users/${employee.id}`}
               >
                 <EyeOutlined />
@@ -121,6 +123,7 @@ function EmployeeRow({
 export default function AdminUsersPage() {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search.trim(), 300);
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -137,8 +140,6 @@ export default function AdminUsersPage() {
   const createMutation = useCreateEmployeeMutation();
   const deleteMutation = useDeleteEmployeeMutation();
   const updateStatusMutation = useUpdateEmployeeStatusMutation();
-  const leaveSettingsQuery = useLeaveSettingsQuery();
-  const updateLeaveSettingsMutation = useUpdateLeaveSettingsMutation();
   const {
     register,
     handleSubmit,
@@ -147,21 +148,6 @@ export default function AdminUsersPage() {
   } = useForm<CreateEmployeeInput>({
     resolver: yupResolver(createEmployeeSchema),
   });
-  const {
-    register: registerSettings,
-    handleSubmit: handleSettingsSubmit,
-    reset: resetSettings,
-    formState: { errors: settingsErrors },
-  } = useForm<LeaveSettings>({
-    resolver: yupResolver(leaveSettingsSchema),
-    defaultValues: { defaultAnnualQuota: 12 },
-  });
-
-  useEffect(() => {
-    if (leaveSettingsQuery.data) {
-      resetSettings(leaveSettingsQuery.data);
-    }
-  }, [leaveSettingsQuery.data, resetSettings]);
 
   useEffect(() => {
     setAppliedSearch(debouncedSearch);
@@ -174,8 +160,16 @@ export default function AdminUsersPage() {
     });
   };
 
-  const onSettingsSubmit: SubmitHandler<LeaveSettings> = (values) => {
-    updateLeaveSettingsMutation.mutate(values);
+  const openCreateModal = () => {
+    reset();
+    createMutation.reset();
+    setCreateModalOpen(true);
+  };
+
+  const closeCreateModal = () => {
+    setCreateModalOpen(false);
+    reset();
+    createMutation.reset();
   };
   const changeFilter = (callback: () => void) => {
     callback();
@@ -184,183 +178,26 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-7">
-      <header>
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-teal-700">
-          Administration
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold text-slate-950">
-          Employee accounts
-        </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          New accounts receive the configured quota for the current year.
-          Deletion is a soft delete; historical records remain.
-        </p>
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand-active">
+            Administration
+          </p>
+          <h1 className="mt-2 text-3xl font-semibold text-slate-950">
+            Employee accounts
+          </h1>
+          <p className="mt-2 text-sm text-slate-600">
+            New accounts receive the configured quota for the current year.
+            Deletion is a soft delete; historical records remain.
+          </p>
+        </div>
+        <Button
+          aria-label="Create employee"
+          icon={<PlusOutlined />}
+          onClick={openCreateModal}
+          type="primary"
+        />
       </header>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        <h2 className="text-lg font-semibold text-slate-950">
-          Default quota for new accounts
-        </h2>
-        <p className="mt-2 text-sm text-slate-600">
-          This annual quota is assigned to newly created employee accounts,
-          whether created here or through registration. Existing balances are
-          not changed.
-        </p>
-        {leaveSettingsQuery.isLoading ? (
-          <p className="mt-4 text-sm text-slate-600" role="status">
-            Loading leave settings…
-          </p>
-        ) : leaveSettingsQuery.isError ? (
-          <p className="mt-4 text-sm text-red-700" role="alert">
-            {leaveSettingsQuery.error.message}
-          </p>
-        ) : (
-          <form
-            className="mt-5 flex flex-wrap items-end gap-4"
-            noValidate
-            onSubmit={(event) => {
-              void handleSettingsSubmit(onSettingsSubmit)(event);
-            }}
-          >
-            <div>
-              <label
-                className="mb-1.5 block text-sm font-medium text-slate-700"
-                htmlFor="defaultAnnualQuota"
-              >
-                Annual quota (days)
-              </label>
-              <input
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
-                id="defaultAnnualQuota"
-                max="366"
-                min="0"
-                step="0.5"
-                type="number"
-                {...registerSettings('defaultAnnualQuota', {
-                  valueAsNumber: true,
-                })}
-                aria-invalid={Boolean(settingsErrors.defaultAnnualQuota)}
-              />
-              {settingsErrors.defaultAnnualQuota && (
-                <p className="mt-1 text-sm text-red-600">
-                  {settingsErrors.defaultAnnualQuota.message}
-                </p>
-              )}
-            </div>
-            <Button
-              htmlType="submit"
-              loading={updateLeaveSettingsMutation.isPending}
-              type="primary"
-            >
-              Save default quota
-            </Button>
-            {updateLeaveSettingsMutation.isError && (
-              <p className="text-sm text-red-700" role="alert">
-                {updateLeaveSettingsMutation.error.message}
-              </p>
-            )}
-            {updateLeaveSettingsMutation.isSuccess && (
-              <p className="text-sm text-emerald-700" role="status">
-                Default quota updated for new accounts.
-              </p>
-            )}
-          </form>
-        )}
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-        <h2 className="text-lg font-semibold text-slate-950">
-          Create employee
-        </h2>
-        <form
-          className="mt-5 grid gap-4 md:grid-cols-2"
-          noValidate
-          onSubmit={(event) => {
-            void handleSubmit(onSubmit)(event);
-          }}
-        >
-          <div>
-            <label
-              className="mb-1.5 block text-sm font-medium text-slate-700"
-              htmlFor="fullName"
-            >
-              Full name
-            </label>
-            <input
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
-              id="fullName"
-              {...register('fullName')}
-              aria-invalid={Boolean(errors.fullName)}
-            />
-            {errors.fullName && (
-              <p className="mt-1 text-sm text-red-600">
-                {errors.fullName.message}
-              </p>
-            )}
-          </div>
-          <div>
-            <label
-              className="mb-1.5 block text-sm font-medium text-slate-700"
-              htmlFor="employee-email"
-            >
-              Email address
-            </label>
-            <input
-              autoComplete="email"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
-              id="employee-email"
-              type="email"
-              {...register('email')}
-              aria-invalid={Boolean(errors.email)}
-            />
-            {errors.email && (
-              <p className="mt-1 text-sm text-red-600">
-                {errors.email.message}
-              </p>
-            )}
-          </div>
-          <div>
-            <label
-              className="mb-1.5 block text-sm font-medium text-slate-700"
-              htmlFor="employee-password"
-            >
-              Initial password
-            </label>
-            <input
-              autoComplete="new-password"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10"
-              id="employee-password"
-              type="password"
-              {...register('password')}
-              aria-invalid={Boolean(errors.password)}
-            />
-            {errors.password && (
-              <p className="mt-1 text-sm text-red-600">
-                {errors.password.message}
-              </p>
-            )}
-          </div>
-          {createMutation.isError && (
-            <p className="text-sm text-red-700 md:col-span-2" role="alert">
-              {createMutation.error.message}
-            </p>
-          )}
-          {createMutation.isSuccess && (
-            <p className="text-sm text-emerald-700 md:col-span-2" role="status">
-              Employee created and initial balance established.
-            </p>
-          )}
-          <div className="md:col-span-2">
-            <Button
-              htmlType="submit"
-              loading={createMutation.isPending}
-              type="primary"
-            >
-              Create employee
-            </Button>
-          </div>
-        </form>
-      </section>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-100 px-5 py-4 sm:px-7">
@@ -489,6 +326,101 @@ export default function AdminUsersPage() {
           </p>
         )}
       </section>
+
+      <Modal
+        confirmLoading={createMutation.isPending}
+        okText="Create employee"
+        onCancel={closeCreateModal}
+        onOk={() => {
+          void handleSubmit(onSubmit)();
+        }}
+        open={createModalOpen}
+        title="Create employee"
+      >
+        <p className="text-sm text-slate-600">
+          Create an employee account and establish its initial leave balance.
+        </p>
+        <form
+          className="mt-5 space-y-4"
+          id="create-employee-form"
+          noValidate
+          onSubmit={(event) => {
+            void handleSubmit(onSubmit)(event);
+          }}
+        >
+          <div>
+            <label
+              className="mb-1.5 block text-sm font-medium text-slate-700"
+              htmlFor="fullName"
+            >
+              Full name
+            </label>
+            <input
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
+              id="fullName"
+              {...register('fullName')}
+              aria-invalid={Boolean(errors.fullName)}
+            />
+            {errors.fullName && (
+              <p className="mt-1 text-sm text-red-600">
+                {errors.fullName.message}
+              </p>
+            )}
+          </div>
+          <div>
+            <label
+              className="mb-1.5 block text-sm font-medium text-slate-700"
+              htmlFor="employee-email"
+            >
+              Email address
+            </label>
+            <input
+              autoComplete="email"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
+              id="employee-email"
+              type="email"
+              {...register('email')}
+              aria-invalid={Boolean(errors.email)}
+            />
+            {errors.email && (
+              <p className="mt-1 text-sm text-red-600">
+                {errors.email.message}
+              </p>
+            )}
+          </div>
+          <div>
+            <label
+              className="mb-1.5 block text-sm font-medium text-slate-700"
+              htmlFor="employee-password"
+            >
+              Initial password
+            </label>
+            <input
+              autoComplete="new-password"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-brand-primary focus:ring-4 focus:ring-brand-primary/10"
+              id="employee-password"
+              type="password"
+              {...register('password')}
+              aria-invalid={Boolean(errors.password)}
+            />
+            {errors.password && (
+              <p className="mt-1 text-sm text-red-600">
+                {errors.password.message}
+              </p>
+            )}
+          </div>
+          {createMutation.isError && (
+            <p className="text-sm text-red-700" role="alert">
+              {createMutation.error.message}
+            </p>
+          )}
+          {createMutation.isSuccess && (
+            <p className="text-sm text-emerald-700" role="status">
+              Employee created and initial balance established.
+            </p>
+          )}
+        </form>
+      </Modal>
     </div>
   );
 }

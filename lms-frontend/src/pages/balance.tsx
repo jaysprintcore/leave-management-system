@@ -16,7 +16,7 @@ export default function BalancePage() {
   return (
     <section className="space-y-5">
       <header>
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-teal-700">
+        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand-active">
           Employee workspace
         </p>
         <h1 className="mt-2 text-3xl font-semibold text-slate-950">

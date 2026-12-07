@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { useState } from 'react';
 
 import Header from '@/components/ui/header/header';
 import { useCurrentUserQuery } from '@/features/login/hooks/use-current-user-query';
@@ -17,68 +18,59 @@ const adminNavigation = [
   { label: 'Leave approvals', to: '/admin/approvals' },
   // { label: 'Balances', to: '/balances' },
   { label: 'Holidays', to: '/holidays' },
+  { label: 'Settings', to: '/admin/settings' },
 ];
 
 export default function AppLayout() {
   const { data: user } = useCurrentUserQuery();
+  const [navigationOpen, setNavigationOpen] = useState(true);
   const isAdmin = user?.role === 'ADMIN';
   const navigation = isAdmin ? adminNavigation : employeeNavigation;
+  const handleNavigationSelection = () => {
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      setNavigationOpen(false);
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900">
-      <Header />
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6 lg:flex-row lg:gap-8 lg:px-8">
-        <nav
-          aria-label="Main navigation"
-          className="mb-5 flex w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 lg:hidden"
-        >
-          {navigation.map((item) => (
-            <NavLink
-              className={({ isActive }) =>
-                `shrink-0 rounded-lg px-3 py-2 text-sm font-medium ${
-                  isActive
-                    ? 'bg-teal-50 text-teal-800'
-                    : 'text-slate-600 hover:bg-slate-50'
-                }`
-              }
-              end
-              key={item.to}
-              to={item.to}
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-        <aside className="hidden w-56 shrink-0 lg:block">
-          <nav
-            aria-label="Main navigation"
-            className="sticky top-6 space-y-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm"
-          >
-            {navigation.map((item) => (
-              <NavLink
-                className={({ isActive }) =>
-                  `block rounded-xl px-4 py-3 text-sm font-medium transition ${
-                    isActive
-                      ? 'bg-teal-50 text-teal-800'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'
-                  }`
-                }
-                end
-                key={item.to}
-                to={item.to}
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-          <p className="px-3 pt-4 text-xs leading-5 text-slate-500">
-            {isAdmin
-              ? 'Manage employees and review leave requests.'
-              : 'Submit and track your leave requests.'}
-          </p>
-        </aside>
-        <main className="min-w-0 flex-1">
-          <Outlet />
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <Header
+        navigationOpen={navigationOpen}
+        onToggleNavigation={() => setNavigationOpen((isOpen) => !isOpen)}
+      />
+      <div className="flex min-h-[calc(100vh-4rem)] flex-col lg:flex-row">
+        {navigationOpen && (
+          <aside className="min-h-[calc(100vh-4rem)] w-full shrink-0 bg-white px-4 py-5 lg:w-56 lg:border-r lg:border-slate-200">
+            <nav aria-label="Main navigation" className="space-y-1">
+              {navigation.map((item) => (
+                <NavLink
+                  className={({ isActive }) =>
+                    `block rounded-xl px-4 py-3 text-sm font-medium transition ${
+                      isActive
+                        ? 'bg-brand-subtle text-brand-active'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'
+                    }`
+                  }
+                  end
+                  key={item.to}
+                  onClick={handleNavigationSelection}
+                  to={item.to}
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </nav>
+            <p className="mt-4 px-3 text-xs leading-5 text-slate-500">
+              {isAdmin
+                ? 'Manage employees and review leave requests.'
+                : 'Submit and track your leave requests.'}
+            </p>
+          </aside>
+        )}
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-7xl">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
