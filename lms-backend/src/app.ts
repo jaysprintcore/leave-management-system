@@ -5,6 +5,7 @@ import { resolve } from 'path';
 import { unifiedResponse } from 'uni-response';
 
 import { env } from './config/env-config';
+import holidayRoutes from './features/holiday/holiday.routes';
 import leaveRoutes from './features/leave/leave.routes';
 import userRoutes from './features/user/routes/user.routes';
 import { apiErrorHandler, unmatchedRoutes } from './middleware/api-error.middleware';
@@ -54,6 +55,7 @@ app.get('/heartbeat', (req: Request, res: Response): void => {
 // API Routes
 app.use('/v1/users', userRoutes);
 app.use('/v1/leaves', leaveRoutes);
+app.use('/v1', holidayRoutes);
 
 // Error Handling Middleware (Optional)
 // For prisma error and other error

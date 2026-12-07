@@ -8,7 +8,12 @@ import {
   validateRequest,
 } from '../../middleware/validation.middleware';
 import { LeaveController } from './leave.controller';
-import { leaveIdParamSchema, rejectLeaveSchema, submitLeaveSchema } from './leave.schema';
+import {
+  leaveIdParamSchema,
+  leavePreviewQuerySchema,
+  rejectLeaveSchema,
+  submitLeaveSchema,
+} from './leave.schema';
 import { LeaveService } from './leave.service';
 import { leaveListQuerySchema } from './leave-list.schema';
 
@@ -19,6 +24,12 @@ const router = Router();
 
 router.get('/', auth, validateQuery(leaveListQuerySchema), leaveController.listRequests);
 router.get('/balance', auth, leaveController.getBalance);
+router.get(
+  '/preview',
+  auth,
+  validateQuery(leavePreviewQuerySchema),
+  leaveController.previewRequest,
+);
 router.post('/', auth, validateRequest(submitLeaveSchema), leaveController.submitRequest);
 router.post('/:id/cancel', auth, validateParams(leaveIdParamSchema), leaveController.cancelRequest);
 router.post(

@@ -4,14 +4,13 @@ import { Prisma, PrismaClient } from '../../generated/prisma/client';
 import { HttpError } from '../../utils/http-error';
 import { buildPagination, buildPaginationMeta } from '../../utils/pagination.util';
 import { type LeaveListQuery } from './leave-list.schema';
+import { calculateWorkingDays, type LeavePreviewDayType } from './working-days';
 
-const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
-
-type LeaveInput = {
+export type LeaveInput = {
   startDate: string;
   endDate: string;
   reason: string;
-  dayType?: 'FULL' | 'HALF_FIRST' | 'HALF_SECOND';
+  dayType?: LeavePreviewDayType;
 };
 
 function toUtcDate(value: string): Date {
@@ -32,25 +31,6 @@ function balanceSnapshot(balance: {
     pending: balance.pending.toNumber(),
     closingBalance: balance.closingBalance.toNumber(),
   };
-}
-
-function countWorkingDays(startDate: Date, endDate: Date, holidayDates: Set<string>): number {
-  let days = 0;
-
-  for (
-    let timestamp = startDate.getTime();
-    timestamp <= endDate.getTime();
-    timestamp += DAY_IN_MILLISECONDS
-  ) {
-    const date = new Date(timestamp);
-    const weekday = date.getUTCDay();
-    const isoDate = date.toISOString().slice(0, 10);
-    if (weekday !== 0 && weekday !== 6 && !holidayDates.has(isoDate)) {
-      days += 1;
-    }
-  }
-
-  return days;
 }
 
 export class LeaveService {
@@ -155,6 +135,30 @@ export class LeaveService {
     });
   }
 
+  async previewRequest(input: {
+    startDate: string;
+    endDate: string;
+    dayType: LeavePreviewDayType;
+  }) {
+    const holidays = await this.prisma.holiday.findMany({
+      where: {
+        isActive: true,
+        deletedAt: null,
+        date: { gte: toUtcDate(input.startDate), lte: toUtcDate(input.endDate) },
+      },
+      select: { date: true, name: true },
+    });
+    const holidayNames = new Map(
+      holidays.map(holiday => [holiday.date.toISOString().slice(0, 10), holiday.name]),
+    );
+
+    return unifiedResponse(
+      true,
+      'Leave dates previewed',
+      calculateWorkingDays(input.startDate, input.endDate, holidayNames, input.dayType),
+    );
+  }
+
   async submitRequest(userId: string, input: LeaveInput) {
     const startDate = toUtcDate(input.startDate);
     const endDate = toUtcDate(input.endDate);
@@ -200,19 +204,25 @@ export class LeaveService {
 
       const holidays = await tx.holiday.findMany({
         where: {
+          isActive: true,
           deletedAt: null,
           date: { gte: startDate, lte: endDate },
         },
-        select: { date: true },
+        select: { date: true, name: true },
       });
-      const holidayDates = new Set(
-        holidays.map(holiday => holiday.date.toISOString().slice(0, 10)),
+      const holidayNames = new Map(
+        holidays.map(holiday => [holiday.date.toISOString().slice(0, 10), holiday.name]),
       );
-      const workingDays = countWorkingDays(startDate, endDate, holidayDates);
+      const { workingDays } = calculateWorkingDays(
+        input.startDate,
+        input.endDate,
+        holidayNames,
+        dayType,
+      );
       if (workingDays === 0) {
         throw new HttpError(400, 'The selected dates contain no working days');
       }
-      const days = dayType === 'FULL' ? new Prisma.Decimal(workingDays) : new Prisma.Decimal('0.5');
+      const days = new Prisma.Decimal(workingDays);
 
       const overlappingRequests = await tx.leaveRequest.findMany({
         where: {

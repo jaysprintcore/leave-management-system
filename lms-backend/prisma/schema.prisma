@@ -74,6 +74,7 @@ model User {
   auditLogs           AuditLog[]
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  createdHolidays     Holiday[]
 
   @@index([deletedAt])
   @@index([createdAt])
@@ -240,14 +241,20 @@ model RefreshToken {
 }
 
 model Holiday {
-  id        String    @id @default(uuid())
-  date      DateTime  @db.Date
-  name      String
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
-  deletedAt DateTime? @map("deleted_at")
+  id          String    @id @default(uuid())
+  date        DateTime  @db.Date
+  name        String    @db.VarChar(100)
+  description String?   @db.VarChar(255)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdById String?   @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([date])
   @@index([deletedAt])
+  @@index([createdById])
   @@map("holidays")
 }

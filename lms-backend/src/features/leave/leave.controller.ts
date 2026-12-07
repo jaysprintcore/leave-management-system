@@ -4,6 +4,7 @@ import { unifiedResponse } from 'uni-response';
 import { ERROR } from '../../constants/messages';
 import { LeaveService } from './leave.service';
 import { type LeaveListQuery } from './leave-list.schema';
+import { type LeavePreviewQuery } from './leave.schema';
 
 export class LeaveController {
   constructor(private readonly leaveService: LeaveService) {}
@@ -46,6 +47,22 @@ export class LeaveController {
       }
 
       const result = await this.leaveService.getBalance(req.userId, year);
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  previewRequest = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.userId) {
+        res.status(401).json(unifiedResponse(false, ERROR.UNAUTHORIZED));
+        return;
+      }
+
+      const result = await this.leaveService.previewRequest(
+        req.validatedQuery as LeavePreviewQuery,
+      );
       res.status(200).json(result);
     } catch (error) {
       next(error);
