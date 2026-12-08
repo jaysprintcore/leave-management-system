@@ -91,12 +91,12 @@ export default function AdminApprovalsPage() {
         </p>
       </header>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-xl bg-white p-4">
-        <label className="text-sm text-slate-700">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-4">
+        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
           Status
           <Select<LeaveStatus | 'ALL'>
             aria-label="Status filter"
-            className="ml-2 w-40"
+            className="w-40"
             onChange={(value) => changeFilter(() => setStatus(value))}
             options={[
               { value: 'PENDING', label: 'Pending' },

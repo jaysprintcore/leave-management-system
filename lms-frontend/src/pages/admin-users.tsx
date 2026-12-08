@@ -237,22 +237,22 @@ export default function AdminUsersPage() {
         <div className="border-b border-slate-100 px-5 py-4 sm:px-7">
           <h2 className="font-semibold text-slate-950">Employee accounts</h2>
         </div>
-        <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
-          <label className="text-sm text-slate-700">
+        <div className="flex flex-wrap items-center gap-4 border-b border-slate-100 p-4">
+          <label className="inline-flex items-center gap-2 text-sm text-slate-700">
             Search
             <input
-              className="ml-2 rounded-md border border-slate-300 px-2 py-1.5"
+              className="rounded-md border border-slate-300 px-2 py-1.5"
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Name or email"
               type="search"
               value={search}
             />
           </label>
-          <label className="text-sm text-slate-700">
+          <label className="inline-flex items-center gap-2 text-sm text-slate-700">
             Role
             <Select<EmployeeListQuery['role']>
               aria-label="Role filter"
-              className="ml-2 w-36"
+              className="w-36"
               onChange={(value) => changeFilter(() => setRole(value))}
               options={[
                 { value: 'USER', label: 'Employee' },
@@ -262,11 +262,11 @@ export default function AdminUsersPage() {
               value={role}
             />
           </label>
-          <label className="text-sm text-slate-700">
+          <label className="inline-flex items-center gap-2 text-sm text-slate-700">
             Status
             <Select
               aria-label="Status filter"
-              className="ml-2 w-36"
+              className="w-36"
               onChange={(value: string) =>
                 changeFilter(() => setIsActive(value))
               }
