@@ -98,52 +98,118 @@ The Prisma schema is
 Migrations and setup details are documented in
 [`lms-backend/DATABASE.md`](./lms-backend/DATABASE.md).
 
-| Model/table | Purpose |
+### How to read the schema
+
+Prisma models map to PostgreSQL tables; `@map` and `@@map` give the
+snake_case database column/table names. For example, `LeaveRequest.startDate`
+is stored as `leave_requests.start_date`. `id` is the primary key unless
+otherwise noted. PostgreSQL enums constrain role, request status, day type,
+experience category, and balance transaction type to the values listed below.
+
+| Enum | Allowed values |
 | --- | --- |
-| `User` / `users` | Employee/admin identity, role, active state, password hash, profile-picture storage key, soft deletion |
-| `LeavePolicy` / `leave_policies` | Singleton-style default annual quota setting |
-| `LeaveQuota` / `leave_quotas` | User quota values by year |
-| `LeaveBalance` / `leave_balances` | Year-specific quota, opening, used, pending, and closing totals |
-| `LeaveRequest` / `leave_requests` | Requested dates, day type, amount, status, reason, and decision reason |
-| `LeaveBalanceTransaction` / `leave_balance_transactions` | Ledger of quota/balance changes associated with actors and requests |
-| `AuditLog` / `audit_logs` | Recorded administrative and leave-related changes |
-| `Holiday` / `holidays` | Date-only holidays, description, active state, creator, and soft deletion |
-| `PasswordResetToken` / `password_reset_tokens` | Hashed, expiring, single-use password recovery tokens |
-| `RefreshToken` / `refresh_tokens` | Refresh-token storage model; a refresh API flow is not currently exposed |
+| `UserRole` | `USER`, `ADMIN` |
+| `ExperienceCategory` | `ZERO_TO_THREE`, `THREE_TO_FIVE`, `FIVE_TO_TEN`, `TEN_PLUS` |
+| `LeaveRequestStatus` | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` |
+| `LeaveDayType` | `FULL`, `HALF_FIRST`, `HALF_SECOND` |
+| `BalanceTransactionType` | `REQUEST_SUBMITTED`, `REQUEST_APPROVED`, `REQUEST_REJECTED`, `REQUEST_CANCELLED`, `QUOTA_ADJUSTED`, `YEARLY_ROLLOVER` |
 
-Important relationships and rules:
+```text
+User
+ ├── LeaveQuota (employee's quota by year)
+ ├── LeaveBalance (employee's calculated balance by year)
+ │    ├── LeaveRequest (request is tied to the same employee's balance)
+ │    │    └── LeaveBalanceTransaction (optional link to the request)
+ │    └── LeaveBalanceTransaction (ledger entry)
+ ├── LeaveBalanceTransaction (actor who caused the balance change)
+ ├── AuditLog (actor who performed the recorded action)
+ ├── PasswordResetToken
+ ├── RefreshToken
+ └── Holiday (optional creator)
+```
 
-- A user has a role (`USER` or `ADMIN`), account status, and related leave
-  records.
-- Leave amounts use PostgreSQL `DECIMAL(7,2)` so half-day values are exact.
-- A request is linked to the employee’s leave balance.
-- Balance transactions and audit records preserve history of important changes.
-- Records are generally retained with `deletedAt` rather than physically
-  removed.
-- A full-day request counts working days, excluding weekends and configured
-  holidays. A half-day must be a single working date and counts `0.5`.
-- Full-day requests conflict with any overlapping request. First-half and
-  second-half requests can coexist on the same date; duplicate half-days
-  cannot.
-- Leave dates must be within one calendar year.
-- The quota settings screen edits the default assigned to new accounts. It
-  does **not** change existing employee balances.
-- Profile-picture bytes are stored through the configured storage driver; the
-  database stores a storage key on `User`, not the image itself. The API returns
-  a public URL for the image.
-- A non-deleted holiday date is unique. Soft-deleting a holiday allows that
-  date to be added again. Inactive and soft-deleted holidays are excluded from
-  leave calculations.
-- `Holiday.date` is PostgreSQL `DATE`; `name` is limited to 100 characters,
-  `description` to 255, and `createdById` is a nullable user foreign key. A
-  partial unique index covers `date` only when `deletedAt` is null, alongside
-  the date index used for calendar/year queries.
-- The configured default is initialized to 12 days. Verify the current value
-  in the admin Settings page or database; it may have been changed.
+`AuditLog.entityType` and `entityId` identify the affected record as generic
+values rather than a foreign key. This lets one audit table record different
+entity types, while `actorId` still refers to the user who performed the
+action. `Holiday.createdById` is optional so a holiday can remain if its
+creator is removed; the foreign key is set to null on physical user deletion.
+Other business-history foreign keys use restrictive deletion so referenced
+records cannot be physically removed accidentally.
 
-Leave balance changes and request decisions are implemented as database
-operations so related request, balance, ledger, and audit changes can be kept
-consistent.
+### Tables and their responsibilities
+
+| Table | What it stores | Fields and relationships |
+| --- | --- | --- |
+| `users` | Employee and administrator accounts | `id`, `full_name`, `email`, nullable `password_hash`, `position`, `experience_category`, `profile_picture_key`, `role`, `is_active`, `password_changed_at`, and timestamps/soft-delete field. User is the parent for quotas, balances, requests, tokens, audit actions, ledger actors, and created holidays. The database enforces case-insensitive uniqueness for non-deleted emails. |
+| `leave_policies` | Default annual quota used when provisioning new accounts | `id` (defaults to `1`), `default_annual_quota` (`DECIMAL(7,2)`), and timestamps/soft-delete field. Designed as a singleton setting. Updating it does not rewrite existing quotas or balances. |
+| `leave_quotas` | The quota assigned to a user for a year | `id`, `user_id`, `year`, `total_days` (`DECIMAL(7,2)`), and timestamps/soft-delete field. Belongs to a user. An active-only unique index permits one quota per user/year while allowing a soft-deleted quota to be replaced. |
+| `leave_balances` | Yearly accounting totals for a user's leave | `id`, `user_id`, `year`, `quota`, `opening_balance`, `used`, `pending`, `closing_balance` (all `DECIMAL(7,2)`), and timestamps/soft-delete field. Belongs to a user and has requests and ledger entries. An active-only unique index permits one balance per user/year. |
+| `leave_requests` | A leave application and its decision state | `id`, `user_id`, `balance_id`, `start_date`, `end_date` (PostgreSQL `DATE`), `day_type`, `days` (`DECIMAL(7,2)`), `reason`, `status`, optional `rejection_reason`, and timestamps/soft-delete field. A composite foreign key ensures the referenced balance belongs to that same user. |
+| `leave_balance_transactions` | Append-style record of each balance/quota change | `id`, `balance_id`, optional `leave_request_id`, `actor_id`, `type`, `quota_change`, `opening_balance_change`, `used_change`, `pending_change`, `closing_balance_change` (all `DECIMAL(7,2)`), and timestamps/soft-delete field. If linked to a request, a composite foreign key ensures the request belongs to that balance. |
+| `audit_logs` | Who changed what and the old/new values | `id`, `actor_id`, generic `entity_type`/`entity_id`, `action`, nullable JSONB `old_value`/`new_value`, and timestamps/soft-delete field. It links to the acting user, not directly to the affected entity. |
+| `holidays` | Public or organization holidays | `id`, `date` (PostgreSQL `DATE`), `name` (`VARCHAR(100)`), optional `description` (`VARCHAR(255)`), `is_active`, optional `created_by_id`, and timestamps/soft-delete field. A partial unique index allows only one non-deleted holiday per date; the date index supports date/year lookups. |
+| `password_reset_tokens` | Short-lived password recovery credentials | `id`, `user_id`, unique `token_hash`, `expires_at`, optional `used_at`, `request_ip`, `user_agent`, and `created_at`. Only the hash is stored; the raw token is not persisted. |
+| `refresh_tokens` | Refresh-token records and revocation state | `id`, `user_id`, unique `token_hash`, `expires_at`, optional `revoked_at`, and timestamps/soft-delete field. The model exists, but a refresh API flow is not currently exposed. |
+
+Most tables include `created_at`, `updated_at`, and nullable `deleted_at`.
+`password_reset_tokens` is an exception: it has `created_at`, `expires_at`,
+and `used_at` instead, because token lifecycle is handled by expiry and
+single-use state rather than soft deletion.
+
+### Leave balance model and data flow
+
+The schema separates the **policy**, **assigned quota**, **balance**, and
+**history**:
+
+1. `leave_policies.default_annual_quota` is the admin-managed default for
+   future employee creation.
+2. Registration or admin-created account setup copies that default into the
+   employee's year-specific `leave_quotas` and `leave_balances`.
+3. A `leave_requests` row records the request, its dates, status, and the
+   number of working days calculated for it.
+4. `leave_balance_transactions` records the numerical changes caused by
+   submission, approval, rejection, cancellation, quota adjustment, or yearly
+   rollover. `audit_logs` separately record who performed important actions
+   and the before/after values.
+
+The intended balance equation is:
+
+```text
+closingBalance = openingBalance + quota - used - pending
+```
+
+All day amounts use `DECIMAL(7,2)` rather than floating-point values, so
+half-days such as `0.5` remain exact. Related request, balance, ledger, and
+audit writes are performed in transactions where the workflow requires them
+to remain consistent.
+
+### Important schema constraints and service rules
+
+- Database constraints protect referential integrity: leave requests cannot
+  point at another employee's balance, and ledger request links must match
+  the ledger's balance.
+- PostgreSQL partial unique indexes enforce one active quota and balance per
+  user/year, case-insensitive active email uniqueness, and one non-deleted
+  holiday per date. These partial-index predicates are in SQL migrations
+  because Prisma schema syntax does not express them.
+- Leave amounts and request-day constraints are stored in the database, but
+  the service still calculates working days, checks balance and overlap rules,
+  and validates same-year date ranges.
+- Full-day requests count working days, excluding weekends and active,
+  non-deleted holidays. A half-day must be one working date and counts `0.5`.
+  Full-day requests conflict with overlapping requests. First-half and
+  second-half requests may coexist on the same date; duplicate half-days may
+  not.
+- Soft deletion retains historical records. A deleted holiday can be
+  re-created for the same date, and inactive or deleted holidays do not affect
+  new leave calculations. Changing a holiday does not rewrite existing
+  requests or balances.
+- Profile-picture image bytes live in the configured storage driver. The
+  database stores the storage key on `users`, not the image itself; the API
+  returns a URL for the image.
+- The default annual quota is initially 12 days. It can be changed, so check
+  the current value in Admin Settings or in the database rather than assuming
+  it remains 12.
 
 ## 5. API conventions
 
