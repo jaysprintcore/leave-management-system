@@ -28,8 +28,8 @@ export const useAuthStore = create<AuthState>()(
         set({ accessToken: null, refreshToken: null, user: null }),
     }),
     {
-      name: 'lms-auth-session',
-      storage: createJSONStorage(() => sessionStorage),
+      name: 'auth-storage',
+      storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         accessToken: state.accessToken,
         refreshToken: state.refreshToken,

@@ -28,9 +28,12 @@ pnpm lint
 The frontend is wired to `POST /users/login`, `POST /users/register`,
 `POST /users/refresh`, `POST /users/logout`, and `GET /users/profile`. The
 backend stores only hashed refresh tokens and rotates them on refresh. The
-frontend stores the access and refresh tokens in session-scoped Zustand storage,
-automatically refreshes and retries protected requests after a `401`, and
-revokes the refresh token on sign out.
+frontend persists the access and refresh tokens in browser `localStorage`
+through Zustand, automatically refreshes and retries protected requests after a
+`401`, and revokes the refresh token on sign out. The backend returns tokens in
+JSON instead of setting `HttpOnly` cookies, so browser storage is
+JavaScript-accessible and vulnerable to token theft if an XSS vulnerability is
+present.
 
 The profile response includes the account role. After authentication,
 administrators are routed to `/admin` and employees to the employee dashboard.
