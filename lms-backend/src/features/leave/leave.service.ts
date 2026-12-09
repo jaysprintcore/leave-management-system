@@ -1,8 +1,9 @@
 import { unifiedResponse } from 'uni-response';
 
-import { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
 import { HttpError } from '../../utils/http-error';
 import { buildPagination, buildPaginationMeta } from '../../utils/pagination.util';
+import { LeaveRepository } from './leave.repository';
 import { type LeaveListQuery } from './leave-list.schema';
 import { calculateWorkingDays, type LeavePreviewDayType } from './working-days';
 
@@ -34,7 +35,7 @@ function balanceSnapshot(balance: {
 }
 
 export class LeaveService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly leaveRepository: LeaveRepository) {}
 
   async listRequests(userId: string, role: string, query: LeaveListQuery) {
     if (role !== 'ADMIN' && query.employeeId) {
@@ -87,18 +88,12 @@ export class LeaveService {
               : { days: query.order };
     const orderBy: Prisma.LeaveRequestOrderByWithRelationInput[] = [primaryOrderBy, { id: 'asc' }];
     const pagination = buildPagination(query.page, query.limit, orderBy);
-    const [requests, total] = await Promise.all([
-      this.prisma.leaveRequest.findMany({
-        where,
-        include: {
-          user: { select: { id: true, fullName: true, email: true } },
-        },
-        orderBy: pagination.orderBy,
-        skip: pagination.skip,
-        take: pagination.take,
-      }),
-      this.prisma.leaveRequest.count({ where }),
-    ]);
+    const { requests, total } = await this.leaveRepository.findRequests(
+      where,
+      pagination.orderBy,
+      pagination.skip,
+      pagination.take,
+    );
 
     const response = unifiedResponse(
       true,
@@ -116,9 +111,7 @@ export class LeaveService {
   }
 
   async getBalance(userId: string, year: number) {
-    const balance = await this.prisma.leaveBalance.findFirst({
-      where: { userId, year, deletedAt: null },
-    });
+    const balance = await this.leaveRepository.findBalance(userId, year);
 
     if (!balance) {
       throw new HttpError(404, `No leave balance exists for ${year}`);
@@ -140,14 +133,10 @@ export class LeaveService {
     endDate: string;
     dayType: LeavePreviewDayType;
   }) {
-    const holidays = await this.prisma.holiday.findMany({
-      where: {
-        isActive: true,
-        deletedAt: null,
-        date: { gte: toUtcDate(input.startDate), lte: toUtcDate(input.endDate) },
-      },
-      select: { date: true, name: true },
-    });
+    const holidays = await this.leaveRepository.findActiveHolidays(
+      toUtcDate(input.startDate),
+      toUtcDate(input.endDate),
+    );
     const holidayNames = new Map(
       holidays.map(holiday => [holiday.date.toISOString().slice(0, 10), holiday.name]),
     );
@@ -174,45 +163,23 @@ export class LeaveService {
 
     // Keep validation, request creation, balance changes, and history writes
     // atomic so concurrent submissions cannot spend the same available days.
-    const result = await this.prisma.$transaction(async tx => {
+    const result = await this.leaveRepository.transaction(async repository => {
       // Lock the active account and its yearly balance while checking capacity.
-      const [activeUser] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "users"
-        WHERE "id" = ${userId} AND "is_active" = true AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      if (!activeUser) {
+      if (!(await repository.lockActiveUser(userId))) {
         throw new HttpError(401, 'User account is inactive');
       }
 
-      const balanceRef = await tx.leaveBalance.findFirst({
-        where: { userId, year, deletedAt: null },
-        select: { id: true },
-      });
+      const balanceRef = await repository.findBalanceReference(userId, year);
       if (!balanceRef) {
         throw new HttpError(404, `No leave balance exists for ${year}`);
       }
 
-      await tx.$queryRaw`
-        SELECT "id" FROM "leave_balances"
-        WHERE "id" = ${balanceRef.id} AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      const balance = await tx.leaveBalance.findFirst({
-        where: { id: balanceRef.id, deletedAt: null },
-      });
+      const balance = await repository.lockBalance(balanceRef.id);
       if (!balance) {
         throw new HttpError(404, `No leave balance exists for ${year}`);
       }
 
-      const holidays = await tx.holiday.findMany({
-        where: {
-          isActive: true,
-          deletedAt: null,
-          date: { gte: startDate, lte: endDate },
-        },
-        select: { date: true, name: true },
-      });
+      const holidays = await repository.findActiveHolidays(startDate, endDate);
       const holidayNames = new Map(
         holidays.map(holiday => [holiday.date.toISOString().slice(0, 10), holiday.name]),
       );
@@ -229,16 +196,11 @@ export class LeaveService {
 
       // Only pending/approved requests reserve days; half-day requests may
       // share a date only when they use opposite halves.
-      const overlappingRequests = await tx.leaveRequest.findMany({
-        where: {
-          userId,
-          deletedAt: null,
-          status: { in: ['PENDING', 'APPROVED'] },
-          startDate: { lte: endDate },
-          endDate: { gte: startDate },
-        },
-        select: { dayType: true },
-      });
+      const overlappingRequests = await repository.findOverlappingRequests(
+        userId,
+        startDate,
+        endDate,
+      );
       const overlap = overlappingRequests.some(request => {
         if (dayType === 'FULL' || request.dayType === 'FULL') {
           return true;
@@ -253,65 +215,51 @@ export class LeaveService {
         throw new HttpError(409, 'Insufficient available leave balance');
       }
 
-      const request = await tx.leaveRequest.create({
-        data: {
-          userId,
-          balanceId: balance.id,
-          startDate,
-          endDate,
+      const request = await repository.createLeaveRequest({
+        userId,
+        balanceId: balance.id,
+        startDate,
+        endDate,
+        dayType,
+        days,
+        reason: input.reason,
+      });
+
+      const nextBalance = await repository.updateBalance(balance.id, {
+        pending: balance.pending.plus(days),
+        closingBalance: balance.closingBalance.minus(days),
+      });
+
+      await repository.createBalanceTransaction({
+        balanceId: balance.id,
+        leaveRequestId: request.id,
+        actorId: userId,
+        type: 'REQUEST_SUBMITTED',
+        pendingChange: days,
+        closingBalanceChange: days.negated(),
+      });
+
+      await repository.createAuditLog({
+        actorId: userId,
+        entityType: 'LEAVE_REQUEST',
+        entityId: request.id,
+        action: 'REQUEST_SUBMITTED',
+        newValue: {
+          status: 'PENDING',
+          startDate: input.startDate,
+          endDate: input.endDate,
           dayType,
-          days,
+          days: days.toNumber(),
           reason: input.reason,
         },
-        include: {
-          user: { select: { id: true, fullName: true, email: true } },
-        },
       });
-
-      const nextBalance = await tx.leaveBalance.update({
-        where: { id: balance.id },
-        data: {
-          pending: balance.pending.plus(days),
-          closingBalance: balance.closingBalance.minus(days),
-        },
-      });
-
-      await tx.leaveBalanceTransaction.create({
-        data: {
-          balanceId: balance.id,
-          leaveRequestId: request.id,
-          actorId: userId,
-          type: 'REQUEST_SUBMITTED',
-          pendingChange: days,
-          closingBalanceChange: days.negated(),
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          actorId: userId,
-          entityType: 'LEAVE_REQUEST',
-          entityId: request.id,
-          action: 'REQUEST_SUBMITTED',
-          newValue: {
-            status: 'PENDING',
-            startDate: input.startDate,
-            endDate: input.endDate,
-            dayType,
-            days: days.toNumber(),
-            reason: input.reason,
-          },
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          actorId: userId,
-          entityType: 'LEAVE_BALANCE',
-          entityId: balance.id,
-          action: 'REQUEST_SUBMITTED',
-          oldValue: balanceSnapshot(balance),
-          newValue: balanceSnapshot(nextBalance),
-        },
+      await repository.createAuditLog({
+        actorId: userId,
+        entityType: 'LEAVE_BALANCE',
+        entityId: balance.id,
+        action: 'REQUEST_SUBMITTED',
+        oldValue: balanceSnapshot(balance),
+        newValue: balanceSnapshot(nextBalance),
       });
 
       return request;
@@ -324,24 +272,13 @@ export class LeaveService {
   }
 
   async cancelRequest(userId: string, requestId: string) {
-    const request = await this.prisma.$transaction(async tx => {
-      const [activeUser] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "users"
-        WHERE "id" = ${userId} AND "is_active" = true AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      if (!activeUser) {
+    const request = await this.leaveRepository.transaction(async repository => {
+      if (!(await repository.lockActiveUser(userId))) {
         throw new HttpError(401, 'User account is inactive');
       }
 
-      await tx.$queryRaw`
-        SELECT "id" FROM "leave_requests"
-        WHERE "id" = ${requestId} AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      const currentRequest = await tx.leaveRequest.findFirst({
-        where: { id: requestId, userId, deletedAt: null },
-      });
+      await repository.lockLeaveRequest(requestId);
+      const currentRequest = await repository.findLeaveRequest(requestId, userId);
       if (!currentRequest) {
         throw new HttpError(404, 'Leave request not found');
       }
@@ -349,63 +286,43 @@ export class LeaveService {
         throw new HttpError(409, 'Only pending leave requests can be cancelled');
       }
 
-      await tx.$queryRaw`
-        SELECT "id" FROM "leave_balances"
-        WHERE "id" = ${currentRequest.balanceId} AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      const balance = await tx.leaveBalance.findFirst({
-        where: { id: currentRequest.balanceId, deletedAt: null },
-      });
+      const balance = await repository.lockBalance(currentRequest.balanceId);
       if (!balance) {
         throw new HttpError(404, 'Leave balance not found');
       }
 
       const days = currentRequest.days;
-      const updatedRequest = await tx.leaveRequest.update({
-        where: { id: currentRequest.id },
-        data: { status: 'CANCELLED' },
-        include: {
-          user: { select: { id: true, fullName: true, email: true } },
-        },
+      const updatedRequest = await repository.updateLeaveRequest(currentRequest.id, {
+        status: 'CANCELLED',
       });
-      const nextBalance = await tx.leaveBalance.update({
-        where: { id: balance.id },
-        data: {
-          pending: balance.pending.minus(days),
-          closingBalance: balance.closingBalance.plus(days),
-        },
+      const nextBalance = await repository.updateBalance(balance.id, {
+        pending: balance.pending.minus(days),
+        closingBalance: balance.closingBalance.plus(days),
       });
 
-      await tx.leaveBalanceTransaction.create({
-        data: {
-          balanceId: balance.id,
-          leaveRequestId: currentRequest.id,
-          actorId: userId,
-          type: 'REQUEST_CANCELLED',
-          pendingChange: days.negated(),
-          closingBalanceChange: days,
-        },
+      await repository.createBalanceTransaction({
+        balanceId: balance.id,
+        leaveRequestId: currentRequest.id,
+        actorId: userId,
+        type: 'REQUEST_CANCELLED',
+        pendingChange: days.negated(),
+        closingBalanceChange: days,
       });
-      await tx.auditLog.create({
-        data: {
-          actorId: userId,
-          entityType: 'LEAVE_REQUEST',
-          entityId: currentRequest.id,
-          action: 'REQUEST_CANCELLED',
-          oldValue: { status: 'PENDING' },
-          newValue: { status: 'CANCELLED' },
-        },
+      await repository.createAuditLog({
+        actorId: userId,
+        entityType: 'LEAVE_REQUEST',
+        entityId: currentRequest.id,
+        action: 'REQUEST_CANCELLED',
+        oldValue: { status: 'PENDING' },
+        newValue: { status: 'CANCELLED' },
       });
-      await tx.auditLog.create({
-        data: {
-          actorId: userId,
-          entityType: 'LEAVE_BALANCE',
-          entityId: balance.id,
-          action: 'REQUEST_CANCELLED',
-          oldValue: balanceSnapshot(balance),
-          newValue: balanceSnapshot(nextBalance),
-        },
+      await repository.createAuditLog({
+        actorId: userId,
+        entityType: 'LEAVE_BALANCE',
+        entityId: balance.id,
+        action: 'REQUEST_CANCELLED',
+        oldValue: balanceSnapshot(balance),
+        newValue: balanceSnapshot(nextBalance),
       });
 
       return updatedRequest;
@@ -435,25 +352,13 @@ export class LeaveService {
       throw new HttpError(400, 'A rejection reason is required');
     }
 
-    const request = await this.prisma.$transaction(async tx => {
-      const [activeAdmin] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "users"
-        WHERE "id" = ${actorId} AND "role" = 'ADMIN'
-          AND "is_active" = true AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      if (!activeAdmin) {
+    const request = await this.leaveRepository.transaction(async repository => {
+      if (!(await repository.lockActiveUser(actorId, true))) {
         throw new HttpError(403, 'Administrator access is required');
       }
 
-      await tx.$queryRaw`
-        SELECT "id" FROM "leave_requests"
-        WHERE "id" = ${requestId} AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      const currentRequest = await tx.leaveRequest.findFirst({
-        where: { id: requestId, deletedAt: null },
-      });
+      await repository.lockLeaveRequest(requestId);
+      const currentRequest = await repository.findLeaveRequest(requestId);
       if (!currentRequest) {
         throw new HttpError(404, 'Leave request not found');
       }
@@ -464,72 +369,54 @@ export class LeaveService {
         throw new HttpError(409, 'Only pending leave requests can be decided');
       }
 
-      await tx.$queryRaw`
-        SELECT "id" FROM "leave_balances"
-        WHERE "id" = ${currentRequest.balanceId} AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      const balance = await tx.leaveBalance.findFirst({
-        where: { id: currentRequest.balanceId, deletedAt: null },
-      });
+      const balance = await repository.lockBalance(currentRequest.balanceId);
       if (!balance) {
         throw new HttpError(404, 'Leave balance not found');
       }
 
       const days = currentRequest.days;
-      const updatedRequest = await tx.leaveRequest.update({
-        where: { id: currentRequest.id },
-        data:
-          status === 'REJECTED' ? { status, rejectionReason } : { status, rejectionReason: null },
-        include: {
-          user: { select: { id: true, fullName: true, email: true } },
-        },
+      const updatedRequest = await repository.updateLeaveRequest(currentRequest.id, {
+        status,
+        rejectionReason: status === 'REJECTED' ? rejectionReason : null,
       });
-      const nextBalance = await tx.leaveBalance.update({
-        where: { id: balance.id },
-        data:
-          status === 'APPROVED'
-            ? {
-                pending: balance.pending.minus(days),
-                used: balance.used.plus(days),
-              }
-            : {
-                pending: balance.pending.minus(days),
-                closingBalance: balance.closingBalance.plus(days),
-              },
-      });
+      const nextBalance = await repository.updateBalance(
+        balance.id,
+        status === 'APPROVED'
+          ? {
+              pending: balance.pending.minus(days),
+              used: balance.used.plus(days),
+            }
+          : {
+              pending: balance.pending.minus(days),
+              closingBalance: balance.closingBalance.plus(days),
+            },
+      );
 
       const approved = status === 'APPROVED';
-      await tx.leaveBalanceTransaction.create({
-        data: {
-          balanceId: balance.id,
-          leaveRequestId: currentRequest.id,
-          actorId,
-          type: approved ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
-          usedChange: approved ? days : new Prisma.Decimal(0),
-          pendingChange: days.negated(),
-          closingBalanceChange: approved ? new Prisma.Decimal(0) : days,
-        },
+      await repository.createBalanceTransaction({
+        balanceId: balance.id,
+        leaveRequestId: currentRequest.id,
+        actorId,
+        type: approved ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
+        usedChange: approved ? days : new Prisma.Decimal(0),
+        pendingChange: days.negated(),
+        closingBalanceChange: approved ? new Prisma.Decimal(0) : days,
       });
-      await tx.auditLog.create({
-        data: {
-          actorId,
-          entityType: 'LEAVE_REQUEST',
-          entityId: currentRequest.id,
-          action: approved ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
-          oldValue: { status: 'PENDING' },
-          newValue: approved ? { status: 'APPROVED' } : { status: 'REJECTED', rejectionReason },
-        },
+      await repository.createAuditLog({
+        actorId,
+        entityType: 'LEAVE_REQUEST',
+        entityId: currentRequest.id,
+        action: approved ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
+        oldValue: { status: 'PENDING' },
+        newValue: approved ? { status: 'APPROVED' } : { status: 'REJECTED', rejectionReason },
       });
-      await tx.auditLog.create({
-        data: {
-          actorId,
-          entityType: 'LEAVE_BALANCE',
-          entityId: balance.id,
-          action: approved ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
-          oldValue: balanceSnapshot(balance),
-          newValue: balanceSnapshot(nextBalance),
-        },
+      await repository.createAuditLog({
+        actorId,
+        entityType: 'LEAVE_BALANCE',
+        entityId: balance.id,
+        action: approved ? 'REQUEST_APPROVED' : 'REQUEST_REJECTED',
+        oldValue: balanceSnapshot(balance),
+        newValue: balanceSnapshot(nextBalance),
       });
 
       return updatedRequest;

@@ -8,6 +8,7 @@ import {
   validateRequest,
 } from '../../middleware/validation.middleware';
 import { LeaveController } from './leave.controller';
+import { LeaveRepository } from './leave.repository';
 import {
   leaveIdParamSchema,
   leavePreviewQuerySchema,
@@ -18,7 +19,8 @@ import { LeaveService } from './leave.service';
 import { leaveListQuerySchema } from './leave-list.schema';
 
 const prisma = PrismaService.getInstance().client;
-const leaveService = new LeaveService(prisma);
+const leaveRepository = new LeaveRepository(prisma);
+const leaveService = new LeaveService(leaveRepository);
 const leaveController = new LeaveController(leaveService);
 const router = Router();
 
