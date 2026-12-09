@@ -265,7 +265,9 @@ JSON. Its single file field is named `picture`; normal JSON endpoints use
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `POST` | `/v1/users/register` | Public, rate-limited | Register a regular employee account |
-| `POST` | `/v1/users/login` | Public, rate-limited | Sign in and receive a JWT access token |
+| `POST` | `/v1/users/login` | Public, rate-limited | Sign in and receive access and refresh tokens |
+| `POST` | `/v1/users/refresh` | Public, rate-limited | Rotate a refresh token and issue a new access token |
+| `POST` | `/v1/users/logout` | Public, rate-limited | Revoke the supplied refresh token |
 | `POST` | `/v1/users/forgot-password` | Public, rate-limited | Request a reset link; response avoids disclosing whether an email exists |
 | `GET` | `/v1/users/reset-password/validate?token=...` | Public, rate-limited | Check whether a reset token is valid |
 | `POST` | `/v1/users/reset-password` | Public, rate-limited | Set a new password with a valid token |
@@ -278,6 +280,16 @@ JSON. Its single file field is named `picture`; normal JSON endpoints use
 Registration accepts the frontend fields `firstName`, `email`, and `password`.
 The backend stores the provided name as the user's full name. Public
 registration cannot choose the `ADMIN` role.
+
+Login and registration return an access JWT (`token`), an opaque refresh token,
+and its expiry (`refreshTokenExpiresAt`). The database stores only the SHA-256
+hash of each refresh token. Refresh requests rotate tokens atomically; the
+previous token cannot be reused. `JWT_EXPIRES_IN` controls access-token
+duration, and `REFRESH_TOKEN_TTL_DAYS` controls refresh-token duration
+(30 days by default). The frontend keeps both tokens in session-scoped storage,
+automatically refreshes protected requests after an access-token `401`, and
+revokes the refresh token on sign out. Password changes, admin deactivation,
+and soft deletion revoke outstanding refresh tokens.
 
 Password reset tokens are stored as hashes, expire according to
 `PASSWORD_RESET_TOKEN_TTL_MINUTES`, and are single-use. Email can use Nodemailer
@@ -653,9 +665,11 @@ The user feature is under `lms-backend/src/features/user/`.
   `UserRepository` to create the account with its initial quota/balance
   history. It then issues a JWT. Public registration always creates a regular
   user, not an admin.
-- **Login:** `UserService.login` finds the user, rejects missing/inactive
-  accounts, compares the submitted password with the stored hash, and creates
-  a signed token. The frontend stores that access token in the auth store.
+- **Login:** `UserService.login` finds the user and verifies the submitted
+  password. If the valid account is inactive, it returns HTTP 403 with
+  “Access denied. Your account is inactive. Please contact your administrator.”
+  No token is issued. Active users receive a signed token, which the frontend
+  stores in the auth store.
 - **Password reset:** the service generates a random raw token and stores only
   its SHA-256 hash with expiry and request metadata. The raw token is sent in
   the reset link. On reset, the backend hashes the submitted token, confirms
