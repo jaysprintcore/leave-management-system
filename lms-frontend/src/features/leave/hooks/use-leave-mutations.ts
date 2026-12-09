@@ -17,6 +17,8 @@ import {
 function useInvalidateLeaveData() {
   const queryClient = useQueryClient();
 
+  // Every leave mutation can affect both history/status views and available
+  // balance, so refresh both query families after the server confirms success.
   return async () => {
     await queryClient.invalidateQueries({ queryKey: ['leave', 'requests'] });
     await queryClient.invalidateQueries({ queryKey: ['leave', 'balance'] });

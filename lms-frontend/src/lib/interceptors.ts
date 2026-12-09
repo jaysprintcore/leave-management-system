@@ -10,6 +10,8 @@ import { ApiError, type ApiResponse } from '@/types/api';
 export const requestInterceptor = (
   config: InternalAxiosRequestConfig
 ): InternalAxiosRequestConfig => {
+  // Read the latest session at request time so login/logout changes apply
+  // without recreating the shared Axios client.
   const token = useAuthStore.getState().accessToken;
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`);
@@ -54,6 +56,8 @@ export const errorInterceptor = (
   const response = error.response?.data;
 
   if (status === 401) {
+    // A rejected credential invalidates the local session before the UI
+    // handles the failed request.
     useAuthStore.getState().clearSession();
   }
 
