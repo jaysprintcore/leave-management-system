@@ -157,6 +157,8 @@ export class UserService {
 
     let updated: Awaited<ReturnType<UserRepository['updateProfilePictureKey']>>;
     try {
+      // Save the new object first, then point the user row at it. If the
+      // database update fails, remove the unreferenced object as compensation.
       updated = await this.userRepository.updateProfilePictureKey(userId, key);
     } catch (error) {
       try {
@@ -168,6 +170,7 @@ export class UserService {
     }
 
     if (updated.oldKey) {
+      // The new key is committed, so the old image can now be cleaned up.
       try {
         await this.storageService.delete(updated.oldKey);
       } catch (error) {

@@ -8,11 +8,13 @@ export class PrismaService {
   private prismaClient: PrismaClient;
 
   private constructor() {
+    // The PostgreSQL adapter owns the driver's connection pool. Reusing this
+    // PrismaClient lets all requests in this Node process share that pool.
     const adapter = new PrismaPg({ connectionString: env.DATABASE_URL });
     this.prismaClient = new PrismaClient({ adapter });
   }
 
-  // Singleton instance
+  // Lazily create one service/client per Node process; callers reuse it.
   public static getInstance(): PrismaService {
     if (!this.instance) {
       this.instance = new PrismaService();
@@ -25,7 +27,7 @@ export class PrismaService {
     return this.prismaClient;
   }
 
-  // Disconnect the PrismaClient
+  // Prisma disconnect also closes the adapter's PostgreSQL pool on shutdown.
   public async disconnect(): Promise<void> {
     await this.prismaClient.$disconnect();
   }

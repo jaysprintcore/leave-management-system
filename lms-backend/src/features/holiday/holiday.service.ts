@@ -269,6 +269,8 @@ export class HolidayService {
   }
 
   async createBulk(items: unknown[], actorId: string) {
+    // Validate all rows and collect indexed errors before opening a write
+    // transaction, so malformed input never results in a partial import.
     const parsed: Array<{ index: number; input: CreateHolidayInput }> = [];
     const errorsByIndex = new Map<number, string[]>();
     const addItemError = (index: number, message: string) => {
@@ -322,6 +324,8 @@ export class HolidayService {
     }
 
     try {
+      // Recheck dates inside the transaction to catch races, then create each
+      // holiday and audit record together; any failure rolls back the batch.
       const createdCount = await this.prisma.$transaction(async tx => {
         const existingInTransaction = await tx.holiday.findMany({
           where: {

@@ -172,7 +172,10 @@ export class LeaveService {
       throw new HttpError(400, 'Half-day leave must be for a single date');
     }
 
+    // Keep validation, request creation, balance changes, and history writes
+    // atomic so concurrent submissions cannot spend the same available days.
     const result = await this.prisma.$transaction(async tx => {
+      // Lock the active account and its yearly balance while checking capacity.
       const [activeUser] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "users"
         WHERE "id" = ${userId} AND "is_active" = true AND "deleted_at" IS NULL
@@ -224,6 +227,8 @@ export class LeaveService {
       }
       const days = new Prisma.Decimal(workingDays);
 
+      // Only pending/approved requests reserve days; half-day requests may
+      // share a date only when they use opposite halves.
       const overlappingRequests = await tx.leaveRequest.findMany({
         where: {
           userId,
