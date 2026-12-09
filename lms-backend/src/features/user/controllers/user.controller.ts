@@ -8,6 +8,7 @@ import {
   ChangePasswordInputTypes,
   CreateEmployeeInputTypes,
   LoginInputTypes,
+  RefreshTokenInputTypes,
   RegisterInputTypes,
   UpdateEmployeeStatusInputTypes,
   UpdateLeaveSettingsInputTypes,
@@ -38,6 +39,32 @@ export class UserController {
       const loginInputObj: LoginInputTypes = req.body; // Map request body to Obj
       const result = await this.userService.login(loginInputObj);
       res.status(result.success ? 200 : 400).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  refreshSession = async (
+    req: Request<{}, {}, RefreshTokenInputTypes>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const result = await this.userService.refreshSession(req.body);
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  logout = async (
+    req: Request<{}, {}, RefreshTokenInputTypes>,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const result = await this.userService.logout(req.body);
+      res.status(200).json(result);
     } catch (error) {
       next(error);
     }

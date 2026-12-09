@@ -9,6 +9,10 @@ export interface LoginInputTypes {
   password: string;
 }
 
+export interface RefreshTokenInputTypes {
+  refreshToken: string;
+}
+
 export interface CreateEmployeeInputTypes {
   fullName: string;
   email: string;

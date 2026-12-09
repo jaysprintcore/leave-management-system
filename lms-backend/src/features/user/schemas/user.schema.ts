@@ -47,6 +47,12 @@ export const loginSchema = z.object({
   password: z.string().nonempty({ message: 'Password is required' }),
 });
 
+export const refreshTokenSchema = z
+  .object({
+    refreshToken: z.string().regex(/^[a-f0-9]{64}$/i),
+  })
+  .strict();
+
 export const forgotPasswordSchema = z
   .object({
     email: z

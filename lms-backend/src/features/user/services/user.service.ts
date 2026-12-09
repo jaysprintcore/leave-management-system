@@ -15,6 +15,7 @@ import { type UserListQuery } from '../schemas/user-list.schema';
 import {
   type CreateEmployeeInputTypes,
   type LoginInputTypes,
+  type RefreshTokenInputTypes,
   type RegisterInputTypes,
   type UpdateProfileInputTypes,
 } from '../types/user.types';
@@ -35,7 +36,7 @@ export class UserService {
     const { email, password } = loginInputObj;
     const user = await this.userRepository.findUserByEmail(email);
 
-    if (!user || !user.isActive) {
+    if (!user) {
       return unifiedResponse(false, ERROR.USER_NOT_FOUND);
     }
 
@@ -43,9 +44,12 @@ export class UserService {
     if (!isPasswordValid) {
       return unifiedResponse(false, 'Invalid credentials');
     }
+    if (!user.isActive) {
+      throw new HttpError(403, 'Your account is inactive. Please contact your administrator.');
+    }
 
-    const token = generateToken(user.id, user.role);
-    return unifiedResponse(true, SUCCESS.LOGIN_SUCCESSFUL, { token });
+    const tokens = await this.createSessionTokens(user.id, user.role);
+    return unifiedResponse(true, SUCCESS.LOGIN_SUCCESSFUL, tokens);
   }
 
   async register(registerInputObj: RegisterInputTypes) {
@@ -62,8 +66,37 @@ export class UserService {
       new Date().getUTCFullYear(),
     );
 
-    const token = generateToken(newUser.id, newUser.role);
-    return unifiedResponse(true, SUCCESS.REGISTRATION_SUCCESSFUL, { token });
+    const tokens = await this.createSessionTokens(newUser.id, newUser.role);
+    return unifiedResponse(true, SUCCESS.REGISTRATION_SUCCESSFUL, tokens);
+  }
+
+  async refreshSession(input: RefreshTokenInputTypes) {
+    const now = new Date();
+    const refreshToken = randomBytes(32).toString('hex');
+    const expiresAt = this.getRefreshTokenExpiry(now);
+    const user = await this.userRepository.rotateRefreshToken(
+      createHash('sha256').update(input.refreshToken).digest('hex'),
+      createHash('sha256').update(refreshToken).digest('hex'),
+      expiresAt,
+      now,
+    );
+    if (!user) {
+      throw new HttpError(401, 'Refresh token is invalid or expired. Please sign in again.');
+    }
+
+    return unifiedResponse(true, 'Session refreshed', {
+      token: generateToken(user.id, user.role),
+      refreshToken,
+      refreshTokenExpiresAt: expiresAt.toISOString(),
+    });
+  }
+
+  async logout(input: RefreshTokenInputTypes) {
+    await this.userRepository.revokeRefreshToken(
+      createHash('sha256').update(input.refreshToken).digest('hex'),
+      new Date(),
+    );
+    return unifiedResponse(true, 'Signed out');
   }
 
   async requestPasswordReset(
@@ -312,5 +345,26 @@ export class UserService {
         ? this.storageService.getPublicUrl(profilePictureKey)
         : null,
     };
+  }
+
+  private async createSessionTokens(userId: string, role: string) {
+    const refreshToken = randomBytes(32).toString('hex');
+    const expiresAt = this.getRefreshTokenExpiry(new Date());
+    await this.userRepository.createRefreshToken(
+      userId,
+      createHash('sha256').update(refreshToken).digest('hex'),
+      expiresAt,
+    );
+
+    return {
+      token: generateToken(userId, role),
+      refreshToken,
+      refreshTokenExpiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  private getRefreshTokenExpiry(from: Date): Date {
+    const ttlInMilliseconds = env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
+    return new Date(from.getTime() + ttlInMilliseconds);
   }
 }

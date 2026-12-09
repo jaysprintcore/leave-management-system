@@ -11,6 +11,7 @@ export const envSchema = z
     SHADOW_DATABASE_URL: z.string().url().optional(),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     JWT_EXPIRES_IN: z.string().default('1d'),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).default(30),
     STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
     UPLOAD_DIR: z.string().min(1).default('uploads'),
     PUBLIC_BASE_URL: z.string().url().optional(),

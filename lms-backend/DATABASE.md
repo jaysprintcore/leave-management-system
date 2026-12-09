@@ -13,6 +13,9 @@ The backend uses Prisma with PostgreSQL. The Prisma models map to these nine tab
 - `leave_policies`
 
 All tables have `created_at`, `updated_at`, and nullable `deleted_at` columns. Leave-day values use `DECIMAL(7,2)` so the system can represent half days. Signup-created users default to the `USER` role; the first `ADMIN` should be added by a seed process, not public signup. `leave_policies` stores the admin-managed annual quota applied to newly created employee accounts.
+Refresh-token records store only SHA-256 token hashes. Access tokens use
+`JWT_EXPIRES_IN`; refresh tokens rotate on refresh and expire after
+`REFRESH_TOKEN_TTL_DAYS` (2 days by default).
 
 ## Database setup
 
@@ -86,6 +89,7 @@ The schema does not calculate workdays or prevent date-overlap races by itself. 
 - `GET /v1/users/admin/users/:id` returns an employee and their current-year leave balance. `PATCH /v1/users/admin/users/:id/status` accepts `{ "isActive": boolean }` to activate or deactivate an account; deactivation revokes refresh tokens but does not soft-delete the account.
 - `GET /v1/users/admin/leave-settings` returns the default annual quota. Admins update it with `PUT /v1/users/admin/leave-settings` and `{ "defaultAnnualQuota": 12 }`; changes apply to future employee accounts only.
 - `POST /v1/users/register` creates a `USER` plus its current-year quota and balance using the configured default, with ledger and audit records, in one transaction. The initial setting is 12 days.
+- `POST /v1/users/login` and `/v1/users/register` return `{ "token", "refreshToken", "refreshTokenExpiresAt" }`. `POST /v1/users/refresh` accepts `{ "refreshToken" }`, atomically revokes it and returns a rotated token pair. `POST /v1/users/logout` accepts the same body and revokes that refresh token; logout is idempotent.
 - `DELETE /v1/users/:id` soft-deletes and deactivates an employee by setting `deleted_at` and `is_active`, revokes their refresh tokens, and audits the change; it never physically deletes records. Accounts with pending requests must be resolved first; administrators cannot delete themselves or another administrator through this endpoint.
 - `GET /v1/leaves` returns paginated employee history or admin approval results; it accepts `page`, `limit`, `sort`, `order`, `status`, `startDate`, `endDate`, `year`, and admin-only `employeeId`. `GET /v1/leaves/balance?year=YYYY` returns the signed-in user's yearly balance.
 - `POST /v1/leaves` accepts `{ "startDate", "endDate", "reason", "dayType"? }`, where `dayType` defaults to `FULL` and can be `HALF_FIRST` or `HALF_SECOND`. Half days count as `0.5`, must be on one working date, and use half-day-aware overlap rules. Full-day requests retain working-day counting. `POST /v1/leaves/:id/cancel` allows the owner to cancel only a pending request. Cancellation changes its status to `CANCELLED` and preserves the request and its audit/ledger history; it does not physically delete the record.

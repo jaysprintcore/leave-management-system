@@ -26,6 +26,94 @@ export class UserRepository {
     });
   }
 
+  async createRefreshToken(userId: string, tokenHash: string, expiresAt: Date) {
+    return this.prisma.$transaction(async tx => {
+      const [activeUser] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "users"
+        WHERE "id" = ${userId} AND "is_active" = true AND "deleted_at" IS NULL
+        FOR UPDATE
+      `;
+      if (!activeUser) {
+        throw new HttpError(401, 'User account is inactive');
+      }
+
+      return tx.refreshToken.create({
+        data: { userId, tokenHash, expiresAt },
+        select: { id: true },
+      });
+    });
+  }
+
+  async rotateRefreshToken(
+    tokenHash: string,
+    nextTokenHash: string,
+    nextExpiresAt: Date,
+    now: Date,
+  ) {
+    const tokenReference = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash },
+      select: { userId: true },
+    });
+    if (!tokenReference) {
+      return null;
+    }
+
+    return this.prisma.$transaction(async tx => {
+      const [activeUser] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "users"
+        WHERE "id" = ${tokenReference.userId}
+          AND "is_active" = true AND "deleted_at" IS NULL
+        FOR UPDATE
+      `;
+      if (!activeUser) {
+        return null;
+      }
+
+      const user = await tx.user.findFirst({
+        where: {
+          id: tokenReference.userId,
+          isActive: true,
+          deletedAt: null,
+        },
+        select: { id: true, role: true },
+      });
+      if (!user) {
+        return null;
+      }
+
+      const rotated = await tx.refreshToken.updateMany({
+        where: {
+          userId: user.id,
+          tokenHash,
+          revokedAt: null,
+          deletedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { revokedAt: now },
+      });
+      if (rotated.count !== 1) {
+        return null;
+      }
+
+      await tx.refreshToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: nextTokenHash,
+          expiresAt: nextExpiresAt,
+        },
+      });
+
+      return user;
+    });
+  }
+
+  async revokeRefreshToken(tokenHash: string, revokedAt: Date): Promise<void> {
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash, revokedAt: null, deletedAt: null },
+      data: { revokedAt },
+    });
+  }
+
   async createPasswordResetToken(
     email: string,
     tokenHash: string,

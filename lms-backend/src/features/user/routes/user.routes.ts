@@ -22,6 +22,7 @@ import {
   createEmployeeSchema,
   forgotPasswordSchema,
   loginSchema,
+  refreshTokenSchema,
   registerSchema,
   resetPasswordSchema,
   updateEmployeeStatusSchema,
@@ -50,6 +51,13 @@ const router = Router();
 router.get('/', userController.heartbeat);
 router.post('/register', authRateLimiter, validateRequest(registerSchema), userController.register);
 router.post('/login', authRateLimiter, validateRequest(loginSchema), userController.login);
+router.post(
+  '/refresh',
+  authRateLimiter,
+  validateRequest(refreshTokenSchema),
+  userController.refreshSession,
+);
+router.post('/logout', authRateLimiter, validateRequest(refreshTokenSchema), userController.logout);
 router.post(
   '/forgot-password',
   forgotPasswordStrictRateLimiter,
