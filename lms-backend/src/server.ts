@@ -1,9 +1,9 @@
 import { Server as HttpServer } from 'http';
 
 import { app } from './app';
-import { env } from './config/env-config';
-import { PrismaService } from './config/prisma.config';
-import { logger } from './middleware/pino-logger';
+import { env } from './common/config/env-config';
+import { PrismaService } from './common/database/prisma.config';
+import { logger } from './common/middleware/pino-logger';
 
 const SHUTDOWN_TIMEOUT_MS = 10000;
 

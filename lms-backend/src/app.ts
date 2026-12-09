@@ -4,13 +4,13 @@ import helmet from 'helmet';
 import { resolve } from 'path';
 import { unifiedResponse } from 'uni-response';
 
-import { env } from './config/env-config';
-import holidayRoutes from './features/holiday/routes/holiday.routes';
-import leaveRoutes from './features/leave/routes/leave.routes';
-import userRoutes from './features/user/routes/user.routes';
-import { apiErrorHandler, unmatchedRoutes } from './middleware/api-error.middleware';
-import { pinoLogger } from './middleware/pino-logger';
-import { rateLimiter } from './middleware/security.middleware';
+import { env } from './common/config/env-config';
+import { apiErrorHandler, unmatchedRoutes } from './common/middleware/api-error.middleware';
+import { pinoLogger } from './common/middleware/pino-logger';
+import { rateLimiter } from './common/middleware/security.middleware';
+import holidayRoutes from './services/holiday/routes/holiday.routes';
+import leaveRoutes from './services/leave/routes/leave.routes';
+import userRoutes from './services/user/routes/user.routes';
 
 const app: Application = express();
 

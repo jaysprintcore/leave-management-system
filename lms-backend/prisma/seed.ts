@@ -1,8 +1,8 @@
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 
-import { BCRYPT_SALT_ROUNDS } from '../src/constants/config.constants';
-import { PrismaService } from '../src/config/prisma.config';
+import { BCRYPT_SALT_ROUNDS } from '../src/common/constants/config.constants';
+import { PrismaService } from '../src/common/database/prisma.config';
 
 const adminSeedSchema = z.object({
   ADMIN_FULL_NAME: z.string().trim().min(2),

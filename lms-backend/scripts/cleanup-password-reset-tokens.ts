@@ -1,4 +1,4 @@
-import { PrismaService } from '../src/config/prisma.config';
+import { PrismaService } from '../src/common/database/prisma.config';
 
 async function main(): Promise<void> {
   const prisma = PrismaService.getInstance().client;

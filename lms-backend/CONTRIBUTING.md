@@ -44,14 +44,14 @@ npm run build
 
 A few conventions to follow:
 
-- **Feature-based structure**: new features live under `src/features/<name>/` with
+- **Feature-based structure**: existing features live under `src/services/<name>/` with
   their own `controllers/`, `services/`, `repositories/`, `routes/`, `schemas/`,
   and `types/` — see the README's architecture section for the rationale
   behind each layer.
 - **Automated tests**: no test source files are currently included. Vitest configuration
   and dependencies are retained for future use.
 - **Env vars**: any new required environment variable must be added to
-  `src/config/env-schema.ts` (with validation) and documented in `.env.dev.example` and
+  `src/common/config/env-schema.ts` (with validation) and documented in `.env.dev.example` and
   the README's environment variable table.
 - **No secrets in commits**: never commit `.env`, `.env.dev`, or real credentials —
   `.env.dev.example` should only ever contain placeholder values.

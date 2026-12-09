@@ -58,18 +58,16 @@ prisma/
 │── migrations/      # Prisma migration history
 │── schema.prisma
 src/
-│── config/          # Configuration (env vars, Prisma, security)
-│── constants/       # Shared constants (messages, rate-limit/bcrypt config, etc.)
-│── features/        # Feature-based modular structure
-│   ├── user/        # User feature module
-│   │   ├── controllers/    # Handles HTTP requests (Express-dependent)
-│   │   ├── repositories/   # Database interactions (Prisma-dependent)
-│   │   ├── routes/         # Express API routes (Express-dependent)
-│   │   ├── schemas/        # Zod validation schemas (Framework-agnostic)
-│   │   ├── services/       # Business logic (Completely framework-independent)
-│   │   ├── types/          # TypeScript interfaces & types
-│── middleware/       # Global Express middlewares
-│── utils/            # Helper functions
+│── common/           # Shared code used across services
+│   ├── config/       # Environment configuration and validation
+│   ├── constants/    # Shared messages and configuration values
+│   ├── database/     # Shared Prisma client
+│   ├── middleware/   # Global Express middleware
+│   ├── utils/        # Shared helper functions
+│── services/
+│   ├── user/         # User controllers, repositories, routes, schemas, services, storage, and types
+│   ├── leave/        # Leave controllers, repositories, routes, schemas, services, and utilities
+│   ├── holiday/      # Holiday controllers, repositories, routes, schemas, and services
 │── app.ts            # Express app setup
 │── server.ts         # Entry point
 tsconfig.json          # Type-checking / IDE config
@@ -84,7 +82,7 @@ CONTRIBUTING.md         # Contribution guidelines
 
 ### 1️⃣ Feature Modules (e.g., user/)
 
-Each feature is self-contained, meaning everything related to "users" is inside `features/user/`
+Each feature is self-contained, meaning everything related to users is inside `src/services/user/`.
 
 🎯 Benefit:\
 💡 You can easily add or remove features without affecting other parts of the app.
@@ -92,7 +90,7 @@ Each feature is self-contained, meaning everything related to "users" is inside 
 🔹 **No Cluttering, Even as the Project Grows Large –** The feature-based structure ensures that related files stay together, preventing scattered code.\
 🔹 **Everything in One Place –** Developers can find all logic related to a feature (controllers, services, repositories, schemas) in a single folder, reducing confusion.\
 🔹 **No Ambiguity in Large Systems –** Since each feature is self-contained, developers always know which controller, service, or repository to use, making onboarding and scaling easier.\
-🔹 **Scalability & Maintainability –** Adding a new feature means simply creating a new folder under features/, without modifying unrelated parts of the app.
+🔹 **Scalability & Maintainability –** Adding a feature means creating its own folder under `src/services/`, without modifying unrelated parts of the app.
 
 ### 2️⃣ Controllers (controllers/)
 
@@ -278,7 +276,7 @@ export const createUserSchema = z.object({
 
 ## 🔑 Environment Variables
 
-Validated at startup by `src/config/env-schema.ts` — the app exits immediately if a required variable is missing or invalid. Copy `.env.dev.example` to `.env.dev` and fill in real values; **never commit `.env.dev`** (it's gitignored, but was accidentally committed early in this repo's history — rotate any secret you find there before reusing it).
+Validated at startup by `src/common/config/env-schema.ts` — the app exits immediately if a required variable is missing or invalid. Copy `.env.dev.example` to `.env.dev` and fill in real values; **never commit `.env.dev`** (it's gitignored, but was accidentally committed early in this repo's history — rotate any secret you find there before reusing it).
 
 | Variable              | Required | Default       | Notes                                                              |
 | ---------------------- | -------- | ------------- | -------------------------------------------------------------------- |
@@ -314,8 +312,8 @@ npm install --save-dev @types/express @types/cors
 ```
 
 > Create `.env.dev` File from `.env.example`
-> Create src/config/env-config.ts // Env Configuration file
-> Create src/config/env-schema.ts // Schema for environment variables
+> Create src/common/config/env-config.ts // Env Configuration file
+> Create src/common/config/env-schema.ts // Schema for environment variables
 
 ## ⚡ ESLint, Prettier & Linting Plugins
 
@@ -462,7 +460,7 @@ There are currently no automated test source files. The Vitest configuration and
 npm i helmet express-rate-limit
 ```
 
-Two rate limiters are configured in `src/middleware/security.middleware.ts` (values centralized in `src/constants/config.constants.ts`):
+Two rate limiters are configured in `src/common/middleware/security.middleware.ts` (values centralized in `src/common/constants/config.constants.ts`):
 
 - `rateLimiter` — applied globally.
 - `authRateLimiter` — a tighter limit applied only to `/login` and `/register`, to slow down credential stuffing.
@@ -477,7 +475,7 @@ npm install pino pino-pretty pino-http
 
 > Don't install `@types/pino`, `@types/pino-http`, or `@types/pino-pretty` — those are deprecated stub packages; the real packages ship their own types.
 
-Create `src/middleware/pino-logger.ts`. It exports:
+Create `src/common/middleware/pino-logger.ts`. It exports:
 
 - `logger` — the base Pino instance (with `redact` configured for `authorization` headers and password/token fields), for use outside request context (e.g. `server.ts`).
 - `pinoLogger` — the `pino-http` middleware that attaches a request-scoped `req.log`.
@@ -486,7 +484,7 @@ Mount `pinoLogger` **before** `express.json()`/other middleware in `app.ts` so t
 
 ## ⚡ Constants
 
-Shared, non-secret configuration values (rate-limit windows/maxes, bcrypt salt rounds) live in `src/constants/config.constants.ts`; user-facing message strings live in `src/constants/messages.ts`.
+Shared, non-secret configuration values (rate-limit windows/maxes, bcrypt salt rounds) live in `src/common/constants/config.constants.ts`; user-facing message strings live in `src/common/constants/messages.ts`.
 
 ## ⚡ Middleware
 
