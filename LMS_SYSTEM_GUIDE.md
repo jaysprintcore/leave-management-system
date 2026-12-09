@@ -576,21 +576,255 @@ defaults to port `5000`. Configure `VITE_API_ENDPOINT` or `PORT` so they agree.
 - This is one deployable backend application with modular User, Leave, and
   Holiday features, not separately deployed microservices.
 
-## 11. Main code locations
+## 11. Developer walkthrough: how the code runs
 
-| Concern | Location |
+This section explains the source in execution order. “Line by line” here means
+each meaningful statement or code block is explained in order; imports,
+repeated JSX props, and similar syntax are grouped so the guide explains what
+the code does rather than reproducing every line of source. Use the linked
+source files for the exact current implementation.
+
+### 11.1 Backend startup and shared database client
+
+Read [server.ts](./lms-backend/src/server.ts),
+[app.ts](./lms-backend/src/app.ts), and
+[prisma.config.ts](./lms-backend/src/config/prisma.config.ts) together:
+
+1. `server.ts` imports the Express app, validated environment configuration,
+   the Prisma service, and the logger. `SHUTDOWN_TIMEOUT_MS` bounds how long a
+   graceful shutdown is allowed to wait.
+2. The `Server` constructor saves the port and obtains
+   `PrismaService.getInstance()`. The service is a lazy singleton: its first
+   caller creates it; later callers in this Node process get the same service
+   and `PrismaClient`.
+3. `PrismaService` creates `PrismaPg` with `DATABASE_URL`, then passes that
+   adapter into `PrismaClient`. The adapter uses the PostgreSQL driver pool;
+   API requests share the client/pool instead of opening a new pool per
+   request. Separate backend processes each have their own pool.
+4. `Server.start()` calls `app.listen()` and registers signal and process-error
+   handlers. On `SIGTERM`/`SIGINT`, it stops accepting HTTP requests, waits for
+   in-flight requests to finish, calls `$disconnect()` to close Prisma's
+   connections, and exits. The timeout prevents shutdown from hanging
+   indefinitely.
+5. `app.ts` creates the Express application. It installs request logging
+   first, then rate limiting and Helmet, JSON parsing and CORS, and static
+   `/uploads` serving. It mounts user routes at `/v1/users`, leave routes at
+   `/v1/leaves`, and holiday routes at `/v1`; the centralized error handler
+   and unmatched-route handler come last.
+6. `env-config.ts` parses environment variables using `env-schema.ts` at
+   startup. Invalid required configuration stops startup rather than allowing
+   the server to run with missing settings.
+
+### 11.2 One protected API request, from route to response
+
+Follow a route in a feature's `*.routes.ts`, then its controller, service,
+repository (if that module uses one), and schema:
+
+1. A route matches the HTTP method and path, then lists middleware in execution
+   order. `auth` verifies the bearer token and reloads the active user and role
+   from the database. `checkUserRole` blocks non-admins on admin endpoints.
+2. `validateRequest`, `validateParams`, or `validateQuery` runs the matching
+   Zod schema. On success, parsed data is passed forward (query data is stored
+   in `req.validatedQuery`); on failure, the request ends with a structured
+   400 response.
+3. The controller reads the authenticated user ID, validated input, and route
+   parameters. It calls a service method and writes its result with the
+   appropriate HTTP status. Errors are passed to Express using `next(error)`.
+4. The service applies business rules and composes database operations. It
+   uses a repository where the feature has one, or Prisma directly. Operations
+   that must succeed or fail together are wrapped in a Prisma transaction.
+5. The final middleware in `app.ts` formats known errors and hides internal
+   details from the client. If no route matched, `unmatchedRoutes` returns
+   404. Request and internal error details go to the server logger.
+
+For examples, see
+[auth.middleware.ts](./lms-backend/src/middleware/auth.middleware.ts),
+[validation.middleware.ts](./lms-backend/src/middleware/validation.middleware.ts),
+[api-error.middleware.ts](./lms-backend/src/middleware/api-error.middleware.ts),
+[holiday.routes.ts](./lms-backend/src/features/holiday/holiday.routes.ts), and
+[holiday.controller.ts](./lms-backend/src/features/holiday/holiday.controller.ts).
+
+### 11.3 User and profile-picture flows
+
+The user feature is under `lms-backend/src/features/user/`.
+
+- **Registration:** the route validates the body; `UserService.register`
+  checks for an existing email, hashes the password with bcrypt, and asks
+  `UserRepository` to create the account with its initial quota/balance
+  history. It then issues a JWT. Public registration always creates a regular
+  user, not an admin.
+- **Login:** `UserService.login` finds the user, rejects missing/inactive
+  accounts, compares the submitted password with the stored hash, and creates
+  a signed token. The frontend stores that access token in the auth store.
+- **Password reset:** the service generates a random raw token and stores only
+  its SHA-256 hash with expiry and request metadata. The raw token is sent in
+  the reset link. On reset, the backend hashes the submitted token, confirms
+  it is still usable, hashes the new password, and completes the update and
+  token-use operation through the repository.
+- **Profile picture:** the upload middleware checks the file constraints and
+  provides its buffer to the service. The service generates a unique storage
+  key and saves the bytes through `StorageService`; it then updates the user's
+  key in PostgreSQL. If the database update fails, the new, unreferenced file
+  is removed. After a successful update, it attempts to remove the previous
+  image. The public profile hides the storage key and returns a URL instead.
+- **Storage abstraction:** `storage.factory.ts` selects a driver;
+  `local-storage.service.ts` implements local disk storage and
+  `s3-storage.service.ts` is currently a stub. Both follow the contract in
+  `storage.types.ts`.
+
+Key source files are
+[user.service.ts](./lms-backend/src/features/user/services/user.service.ts),
+[user.repository.ts](./lms-backend/src/features/user/repositories/user.repository.ts),
+[user.routes.ts](./lms-backend/src/features/user/routes/user.routes.ts), and
+[profile-picture-upload.middleware.ts](./lms-backend/src/features/user/middleware/profile-picture-upload.middleware.ts).
+Schemas define accepted request shapes; `user.types.ts` carries service input
+types, and `user-list.schema.ts` handles employee-list filtering/pagination.
+
+### 11.4 Leave request and balance flow
+
+The core implementation is in
+[leave.service.ts](./lms-backend/src/features/leave/leave.service.ts) and
+[working-days.ts](./lms-backend/src/features/leave/working-days.ts):
+
+1. `leave.routes.ts` applies authentication, admin-only decision middleware
+   where applicable, and request/query validation from `leave.schema.ts` and
+   `leave-list.schema.ts`.
+2. The controller forwards the authenticated user, role, validated input, and
+   request ID to `LeaveService`. It does not decide the number of working
+   days or update balances itself.
+3. For preview, the service fetches active, non-deleted holidays in the
+   requested range and calls `calculateWorkingDays`. This shared function
+   excludes weekends and holidays and returns the count plus exclusion
+   details; preview does not save a request or check balance.
+4. For submission, the service converts the API's date strings to UTC
+   date-only values, checks same-year and half-day rules, then starts a
+   database transaction. It locks the active user and yearly balance so
+   competing submissions cannot both spend the same available days.
+5. Inside the transaction it loads active holidays, calculates days with the
+   same shared function, rejects zero-day results, checks overlapping pending
+   or approved requests with half-day-aware rules, and verifies the closing
+   balance.
+6. If all checks pass, the transaction creates the pending request, moves the
+   amount from closing to pending balance, and records both a balance ledger
+   entry and audit records. Any thrown error rolls back all those writes.
+7. Cancel, approve, and reject use the same principle: validate the current
+   status, lock affected records, change request and balance state, then write
+   ledger/audit history together. `Prisma.Decimal` keeps half-day arithmetic
+   exact.
+
+### 11.5 Holiday and calendar flow
+
+The holiday module's route wiring, validation, response mapping, and database
+queries are separated across
+[holiday.routes.ts](./lms-backend/src/features/holiday/holiday.routes.ts),
+[holiday.schema.ts](./lms-backend/src/features/holiday/holiday.schema.ts),
+[holiday.controller.ts](./lms-backend/src/features/holiday/holiday.controller.ts),
+[holiday.service.ts](./lms-backend/src/features/holiday/holiday.service.ts),
+and [holiday.repository.ts](./lms-backend/src/features/holiday/holiday.repository.ts).
+
+- Public holiday lists and calendar routes require a valid session. Admin
+  list, impact, create, update, delete, and bulk routes additionally require
+  the `ADMIN` role.
+- Schemas validate date strings, year/month, fields, IDs, list parameters, and
+  the bulk array size. Services serialize database `DATE` values back to
+  `YYYY-MM-DD` strings so time zones do not shift dates.
+- Calendar service queries holidays and the authenticated user's overlapping
+  pending/approved requests in parallel; the token-derived user ID scopes the
+  leave query.
+- Create/update/delete operations write audit records alongside the holiday
+  change. Impact counts pending/approved leave that already includes a
+  holiday date; it is a warning only and does not rewrite those requests.
+- Bulk creation parses/validates each item and collects indexed errors before
+  writing. It checks duplicates both within the request and against the
+  database. The transaction rechecks for concurrent inserts, then writes each
+  holiday and audit record together. Any item error or transaction failure
+  means no batch items are committed.
+
+### 11.6 Frontend boot, navigation, and API calls
+
+Read the following files in order:
+[main.tsx](./lms-frontend/src/main.tsx),
+[App.tsx](./lms-frontend/src/App.tsx),
+[provider.tsx](./lms-frontend/src/provider.tsx),
+[routes/index.tsx](./lms-frontend/src/routes/index.tsx),
+[api.ts](./lms-frontend/src/lib/api.ts),
+[interceptors.ts](./lms-frontend/src/lib/interceptors.ts), and
+[auth-store.ts](./lms-frontend/src/store/auth-store.ts).
+
+1. `main.tsx` finds the HTML root, creates the React root, imports global CSS,
+   and renders `App` in `StrictMode`.
+2. `App.tsx` applies Ant Design theme tokens, Ant Design's app context (used
+   for message/modal APIs), and `AppProvider`. The provider supplies the
+   shared TanStack Query client; `RouterProvider` renders the route tree.
+3. `routes/index.tsx` groups pages under public or private guards. Private
+   pages render within `AppLayout`; the nested `AdminRoute` adds a frontend
+   role-based navigation guard. These are UX guards only—the backend still
+   authorizes every protected API request.
+4. `api.ts` creates one Axios client with the configured base URL, JSON
+   defaults, and timeout. It registers request and response interceptors once.
+5. Before each request, `requestInterceptor` reads the latest token from
+   Zustand and adds or removes the Authorization header. For `FormData`, it
+   leaves the multipart boundary/content type to the browser. The response
+   error interceptor clears session on 401 and converts API/network failures
+   to `ApiError`.
+6. The auth store persists the access token in `sessionStorage`. The
+   `PrivateRoute` also runs the current-user query; no token redirects to
+   login, while a failed profile query shows retry/sign-out UI. Admin routes
+   inspect the loaded user role before rendering admin pages.
+
+### 11.7 Frontend feature/page data flow
+
+Each feature generally separates:
+
+1. `types/`: TypeScript shapes for requests and API data.
+2. `validation/`: Yup schemas used by forms.
+3. `services/`: Axios calls to backend endpoints and response unwrapping.
+4. `hooks/`: TanStack Query reads and mutations; successful mutations
+   invalidate affected query keys so data is refetched.
+5. `pages/` or `components/`: UI, Formik form state, loading/error states,
+   and calls to feature hooks.
+
+Examples: login and password recovery live in
+`lms-frontend/src/features/login/`; profile editing and pictures live in
+`features/profile/`; leave and holiday data live in `features/leave/` and
+`features/holiday/`; employee administration hooks/services/types live in
+`features/admin/`. Routed application screens are in `src/pages/`, shared
+route guards are in `src/routes/`, and the authenticated sidebar/header live
+in `src/layouts/` and `src/components/`.
+
+As an example, submitting leave runs from the Formik page to
+`useSubmitLeaveMutation`, then to the leave service's Axios function. The API
+interceptor attaches the token. On success, the mutation invalidates both
+leave-request and balance queries; TanStack Query refreshes active consumers.
+The backend independently validates and recalculates everything before
+committing, so frontend previews and disabled dates are never treated as
+security or correctness boundaries.
+
+### 11.8 Source directory map
+
+| Source area | Responsibility |
 | --- | --- |
-| Backend app and middleware registration | `lms-backend/src/app.ts` |
-| Backend route definitions | `lms-backend/src/features/user/routes/user.routes.ts`, `lms-backend/src/features/leave/leave.routes.ts`, `lms-backend/src/features/holiday/holiday.routes.ts` |
-| User profile and picture upload | `lms-backend/src/features/user/`, `lms-backend/src/services/storage/` |
-| Leave feature controller/service | `lms-backend/src/features/leave/` |
-| Holiday feature controller/service/repository/validation | `lms-backend/src/features/holiday/` |
-| Auth, validation, security, and errors | `lms-backend/src/middleware/` |
-| Prisma schema and migrations | `lms-backend/prisma/` |
-| Database details and migration guidance | `lms-backend/DATABASE.md` |
-| Frontend API services and query hooks | `lms-frontend/src/features/` |
-| Frontend pages | `lms-frontend/src/pages/`, `lms-frontend/src/features/login/pages/`, `lms-frontend/src/features/profile/pages/` |
-| Routing and route guards | `lms-frontend/src/routes/` |
-| Authenticated shell/sidebar | `lms-frontend/src/layouts/app-layout.tsx` |
-| API client and auth interceptors | `lms-frontend/src/lib/` |
-| Ant Design tokens and shared styling | `lms-frontend/src/theme/design-tokens.ts`, `lms-frontend/src/index.css` |
+| `lms-backend/src/config/` | Environment parsing and shared Prisma client/service |
+| `lms-backend/src/constants/` | Shared configuration values and response messages |
+| `lms-backend/src/features/user/` | Auth, profile, password recovery, employee administration, controllers, routes, repositories, schemas, types |
+| `lms-backend/src/features/leave/` | Leave routes/controllers, request validation, business rules, workday calculation |
+| `lms-backend/src/features/holiday/` | Holiday/calendar routes, validation, business rules, database query repository |
+| `lms-backend/src/middleware/` | Auth/roles, Zod validation, logging, security limits, and error responses |
+| `lms-backend/src/services/storage/` | Storage contract and local/S3 adapters |
+| `lms-backend/src/utils/` | Token generation, HTTP errors, and pagination helpers |
+| `lms-frontend/src/features/` | Feature-specific API services, hooks, types, schemas, and auth/profile pages |
+| `lms-frontend/src/pages/` | Dashboard, leave, balance, holiday, and admin screens |
+| `lms-frontend/src/routes/` | Route table and public/private/admin guards |
+| `lms-frontend/src/lib/` | Axios client/interceptors, API response helpers, query client, and utilities |
+| `lms-frontend/src/store/` | Auth/session state and shared frontend state |
+| `lms-frontend/src/components/`, `hooks/`, `layouts/`, `theme/` | Reusable UI, shared hooks, signed-in shell, and design tokens |
+
+### 11.9 Where to start when changing a feature
+
+For a backend change, start at its route, follow the controller call into the
+service, then inspect the schema, repository, and Prisma models/migrations
+that support it. For a frontend change, start at the route/page, follow the
+hook into the feature service and types/schema, then check query invalidation
+and route guards. For a behavior that crosses the API boundary, update both
+sides and the relevant sections of this guide. Keep database migrations
+additive and do not edit migrations that have already been applied.
