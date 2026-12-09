@@ -3,16 +3,17 @@ import {
   LogoutOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import { Avatar, Button, Dropdown } from 'antd';
+import { Button, Dropdown } from 'antd';
 import { useNavigate } from 'react-router-dom';
 
 import { useLogout } from '@/features/login/hooks/use-logout';
 import { type AuthUser } from '@/features/login/types/auth';
-import { getUserInitials } from '@/features/profile/types/profile';
+import { useAntdMessage } from '@/hooks/use-antd-message';
 
 export default function UserMenu({ user }: { user?: AuthUser }) {
   const logout = useLogout();
   const navigate = useNavigate();
+  const message = useAntdMessage();
 
   return (
     <Dropdown
@@ -28,8 +29,15 @@ export default function UserMenu({ user }: { user?: AuthUser }) {
             return;
           }
           if (key === 'sign-out') {
-            logout();
-            void navigate('/login', { replace: true });
+            void logout()
+              .catch((error: unknown) => {
+                void message.error(
+                  error instanceof Error ? error.message : 'Unable to sign out.'
+                );
+              })
+              .finally(() => {
+                void navigate('/login', { replace: true });
+              });
           }
         },
       }}
@@ -37,18 +45,10 @@ export default function UserMenu({ user }: { user?: AuthUser }) {
       trigger={['click']}
     >
       <Button
-        aria-label="Open account menu"
+        aria-label={`Open ${user?.fullName ?? 'account'} menu`}
         className="inline-flex items-center gap-1"
         type="text"
       >
-        {/*<Avatar
-          alt={user ? `${user.fullName} profile picture` : 'Profile'}
-          className="bg-brand-subtle text-brand-active"
-          size="small"
-          src={user?.profilePictureUrl}
-        >
-          {user ? getUserInitials(user.fullName) : <UserOutlined />}
-        </Avatar> */}
         <EllipsisOutlined aria-hidden="true" />
       </Button>
     </Dropdown>

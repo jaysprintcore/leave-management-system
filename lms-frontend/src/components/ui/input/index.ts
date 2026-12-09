@@ -1,1 +1,1 @@
-export { default } from './input';
+export { Input as default } from 'antd';

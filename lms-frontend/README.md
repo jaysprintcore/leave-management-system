@@ -25,11 +25,12 @@ pnpm lint
 
 ## Current API integration
 
-The frontend is wired to `POST /users/login`, `POST /users/register`, and
-`GET /users/profile`. The Axios request interceptor attaches the persisted
-bearer token, and a `401` response clears the local session. Sign out clears
-the frontend session because the backend does not currently expose a logout or
-refresh-token endpoint.
+The frontend is wired to `POST /users/login`, `POST /users/register`,
+`POST /users/refresh`, `POST /users/logout`, and `GET /users/profile`. The
+backend stores only hashed refresh tokens and rotates them on refresh. The
+frontend stores the access and refresh tokens in session-scoped Zustand storage,
+automatically refreshes and retries protected requests after a `401`, and
+revokes the refresh token on sign out.
 
 The profile response includes the account role. After authentication,
 administrators are routed to `/admin` and employees to the employee dashboard.

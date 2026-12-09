@@ -5,8 +5,10 @@ import { type AuthUser } from '@/features/login/types/auth';
 
 interface AuthState {
   accessToken: string | null;
+  refreshToken: string | null;
   user: AuthUser | null;
-  setAccessToken: (accessToken: string) => void;
+  setTokens: (accessToken: string, refreshToken: string) => void;
+  setRefreshedTokens: (accessToken: string, refreshToken: string) => void;
   setUser: (user: AuthUser | null) => void;
   clearSession: () => void;
 }
@@ -15,15 +17,23 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       accessToken: null,
+      refreshToken: null,
       user: null,
-      setAccessToken: (accessToken) => set({ accessToken, user: null }),
+      setTokens: (accessToken, refreshToken) =>
+        set({ accessToken, refreshToken, user: null }),
+      setRefreshedTokens: (accessToken, refreshToken) =>
+        set({ accessToken, refreshToken }),
       setUser: (user) => set({ user }),
-      clearSession: () => set({ accessToken: null, user: null }),
+      clearSession: () =>
+        set({ accessToken: null, refreshToken: null, user: null }),
     }),
     {
       name: 'lms-auth-session',
       storage: createJSONStorage(() => sessionStorage),
-      partialize: (state) => ({ accessToken: state.accessToken }),
+      partialize: (state) => ({
+        accessToken: state.accessToken,
+        refreshToken: state.refreshToken,
+      }),
     }
   )
 );

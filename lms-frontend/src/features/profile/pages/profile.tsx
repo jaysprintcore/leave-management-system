@@ -91,11 +91,21 @@ export default function ProfilePage() {
         {
           onSuccess: () => {
             void message.success('Password changed. Please sign in again.');
-            logout();
-            void navigate('/login', {
-              replace: true,
-              state: { passwordChangedSuccess: true },
-            });
+            void logout()
+              .catch((error: unknown) => {
+                void message.error(
+                  error instanceof Error ? error.message : 'Unable to sign out.'
+                );
+              })
+              .finally(() => {
+                void navigate(
+                  '/login',
+                  {
+                    replace: true,
+                    state: { passwordChangedSuccess: true },
+                  }
+                );
+              });
           },
           onError: (error) => {
             void message.error(error.message);

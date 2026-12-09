@@ -21,7 +21,7 @@ export const useRegisterMutation: MutationHandler<
     mutationFn: register,
     onSuccess: async (tokens, variables, context) => {
       queryClient.removeQueries();
-      useAuthStore.getState().setAccessToken(tokens.token);
+      useAuthStore.getState().setTokens(tokens.token, tokens.refreshToken);
       await options?.onSuccess?.(tokens, variables, context);
     },
   });

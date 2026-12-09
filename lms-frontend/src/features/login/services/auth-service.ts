@@ -23,6 +23,15 @@ export async function login(
   return requireApiData(response, 'Unable to sign in.');
 }
 
+export async function revokeSession(refreshToken: string): Promise<void> {
+  const { data: response } = await api.post<ApiResponse<null>>('/users/logout', {
+    refreshToken,
+  });
+  if (!response.success) {
+    throw new ApiError(response.message || 'Unable to sign out.');
+  }
+}
+
 export async function register(
   credentials: RegisterCredentials
 ): Promise<AuthTokenResponse> {

@@ -18,7 +18,7 @@ export const useLoginMutation: MutationHandler<
     mutationFn: login,
     onSuccess: async (tokens, variables, context) => {
       queryClient.removeQueries();
-      useAuthStore.getState().setAccessToken(tokens.token);
+      useAuthStore.getState().setTokens(tokens.token, tokens.refreshToken);
       await options?.onSuccess?.(tokens, variables, context);
     },
   });

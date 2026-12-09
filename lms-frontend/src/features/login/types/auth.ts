@@ -28,6 +28,8 @@ export interface ResetPasswordValidation {
 
 export interface AuthTokenResponse {
   token: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
 }
 
 export type UserRole = 'USER' | 'ADMIN';
