@@ -50,7 +50,7 @@ Browser
 | Routing and data fetching | React Router 7, TanStack Query 5 |
 | Forms and validation | Formik, Yup |
 | UI | Ant Design 6, Tailwind CSS 4 |
-| Frontend session state | Zustand persisted to `sessionStorage` |
+| Frontend session state | Zustand persists tokens to browser `localStorage` |
 
 The frontend has one Ant Design `ConfigProvider` at the app root. Theme and
 typography tokens live in `lms-frontend/src/theme/design-tokens.ts`; shared
@@ -286,10 +286,13 @@ and its expiry (`refreshTokenExpiresAt`). The database stores only the SHA-256
 hash of each refresh token. Refresh requests rotate tokens atomically; the
 previous token cannot be reused. `JWT_EXPIRES_IN` controls access-token
 duration, and `REFRESH_TOKEN_TTL_DAYS` controls refresh-token duration
-(30 days by default). The frontend keeps both tokens in session-scoped storage,
-automatically refreshes protected requests after an access-token `401`, and
-revokes the refresh token on sign out. Password changes, admin deactivation,
-and soft deletion revoke outstanding refresh tokens.
+(30 days by default). The frontend persists both tokens in browser
+`localStorage`, automatically refreshes protected requests after an
+access-token `401`, and revokes the refresh token on sign out. The backend
+returns tokens in JSON instead of setting `HttpOnly` cookies, so these tokens
+are JavaScript-accessible and vulnerable to theft if an XSS vulnerability is
+present. Password changes, admin deactivation, and soft deletion revoke
+outstanding refresh tokens.
 
 Password reset tokens are stored as hashes, expire according to
 `PASSWORD_RESET_TOKEN_TTL_MINUTES`, and are single-use. Email can use Nodemailer
@@ -467,8 +470,9 @@ Frontend routes are configured in
 | `/reset-password` | Validate reset token and set a new password |
 
 These pages share a branded auth layout and reuse existing auth services,
-validation, and API routes. The frontend stores the access token in
-`sessionStorage`; the API request interceptor adds it as a Bearer token.
+validation, and API routes. The frontend persists the access and refresh
+tokens in `localStorage`; the API request interceptor adds the access token as
+a Bearer token.
 
 ### Signed-in employee pages
 
@@ -779,9 +783,10 @@ Read the following files in order:
 5. Before each request, `requestInterceptor` reads the latest token from
    Zustand and adds or removes the Authorization header. For `FormData`, it
    leaves the multipart boundary/content type to the browser. The response
-   error interceptor clears session on 401 and converts API/network failures
-   to `ApiError`.
-6. The auth store persists the access token in `sessionStorage`. The
+   error interceptor attempts one refresh and retries eligible protected
+   requests on `401`; it clears session if refresh fails and converts
+   API/network failures to `ApiError`.
+6. The auth store persists the access and refresh tokens in `localStorage`. The
    `PrivateRoute` also runs the current-user query; no token redirects to
    login, while a failed profile query shows retry/sign-out UI. Admin routes
    inspect the loaded user role before rendering admin pages.
