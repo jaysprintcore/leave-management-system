@@ -1,10 +1,10 @@
 import { NextFunction, Request, Response } from 'express';
 import { unifiedResponse } from 'uni-response';
 
-import { ERROR } from '../../constants/messages';
-import { LeaveService } from './leave.service';
-import { type LeaveListQuery } from './leave-list.schema';
-import { type LeavePreviewQuery } from './leave.schema';
+import { ERROR } from '../../../constants/messages';
+import { type LeavePreviewQuery } from '../schemas/leave.schema';
+import { type LeaveListQuery } from '../schemas/leave-list.schema';
+import { LeaveService } from '../services/leave.service';
 
 export class LeaveController {
   constructor(private readonly leaveService: LeaveService) {}

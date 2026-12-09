@@ -23,6 +23,15 @@ const authRateLimiter = rateLimit({
   message: unifiedResponse(false, 'Too many attempts, please try again later'),
 });
 
+const loginRateLimiter = rateLimit({
+  windowMs: RATE_LIMIT.AUTH_WINDOW_MS,
+  max: RATE_LIMIT.AUTH_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: unifiedResponse(false, 'Too many attempts, please try again later'),
+});
+
 const profilePictureRateLimiter = rateLimit({
   windowMs: RATE_LIMIT.PROFILE_PICTURE_WINDOW_MS,
   max: RATE_LIMIT.PROFILE_PICTURE_MAX,
@@ -90,6 +99,7 @@ export {
   authRateLimiter,
   forgotPasswordStrictRateLimiter,
   hostWhitelist,
+  loginRateLimiter,
   passwordResetEmailRateLimiter,
   profilePictureRateLimiter,
   rateLimiter,

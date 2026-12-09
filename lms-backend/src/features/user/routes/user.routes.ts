@@ -5,6 +5,7 @@ import { auth, checkUserRole } from '../../../middleware/auth.middleware';
 import {
   authRateLimiter,
   forgotPasswordStrictRateLimiter,
+  loginRateLimiter,
   passwordResetEmailRateLimiter,
   profilePictureRateLimiter,
 } from '../../../middleware/security.middleware';
@@ -50,7 +51,7 @@ const router = Router();
 
 router.get('/', userController.heartbeat);
 router.post('/register', authRateLimiter, validateRequest(registerSchema), userController.register);
-router.post('/login', authRateLimiter, validateRequest(loginSchema), userController.login);
+router.post('/login', loginRateLimiter, validateRequest(loginSchema), userController.login);
 router.post(
   '/refresh',
   authRateLimiter,

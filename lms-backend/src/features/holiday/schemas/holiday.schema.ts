@@ -5,10 +5,12 @@ function isYearAllowed(year: number): boolean {
   return year >= currentYear - 1 && year <= currentYear + 2;
 }
 
-export const holidayDateSchema = z.iso.date().refine(
-  date => isYearAllowed(Number(date.slice(0, 4))),
-  'Date must be between last year and two years from now',
-);
+export const holidayDateSchema = z.iso
+  .date()
+  .refine(
+    date => isYearAllowed(Number(date.slice(0, 4))),
+    'Date must be between last year and two years from now',
+  );
 
 const holidayNameSchema = z.string().trim().min(2).max(100);
 const holidayDescriptionSchema = z
@@ -82,9 +84,7 @@ export const holidayAdminListQuerySchema = z
     }
   });
 
-export const holidayImpactQuerySchema = z
-  .object({ date: holidayDateSchema })
-  .strict();
+export const holidayImpactQuerySchema = z.object({ date: holidayDateSchema }).strict();
 
 export const calendarQuerySchema = z
   .object({

@@ -1,15 +1,14 @@
 import { Router } from 'express';
 
-import { PrismaService } from '../../config/prisma.config';
-import { auth, checkUserRole } from '../../middleware/auth.middleware';
+import { PrismaService } from '../../../config/prisma.config';
+import { auth, checkUserRole } from '../../../middleware/auth.middleware';
 import {
   validateParams,
   validateQuery,
   validateRequest,
-} from '../../middleware/validation.middleware';
-import { HolidayController } from './holiday.controller';
-import { HolidayRepository } from './holiday.repository';
-import { HolidayService } from './holiday.service';
+} from '../../../middleware/validation.middleware';
+import { HolidayController } from '../controllers/holiday.controller';
+import { HolidayRepository } from '../repositories/holiday.repository';
 import {
   bulkHolidayRequestSchema,
   calendarQuerySchema,
@@ -19,7 +18,8 @@ import {
   holidayImpactQuerySchema,
   holidayListQuerySchema,
   updateHolidaySchema,
-} from './holiday.schema';
+} from '../schemas/holiday.schema';
+import { HolidayService } from '../services/holiday.service';
 
 const prisma = PrismaService.getInstance().client;
 const holidayRepository = new HolidayRepository(prisma);

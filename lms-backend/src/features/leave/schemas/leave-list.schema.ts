@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { paginationSchema } from '../../utils/pagination.util';
+import { paginationSchema } from '../../../utils/pagination.util';
 
 export const leaveListQuerySchema = paginationSchema
   .extend({

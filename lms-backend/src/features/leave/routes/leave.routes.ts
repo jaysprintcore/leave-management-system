@@ -1,22 +1,22 @@
 import { Router } from 'express';
 
-import { PrismaService } from '../../config/prisma.config';
-import { auth, checkUserRole } from '../../middleware/auth.middleware';
+import { PrismaService } from '../../../config/prisma.config';
+import { auth, checkUserRole } from '../../../middleware/auth.middleware';
 import {
   validateParams,
   validateQuery,
   validateRequest,
-} from '../../middleware/validation.middleware';
-import { LeaveController } from './leave.controller';
-import { LeaveRepository } from './leave.repository';
+} from '../../../middleware/validation.middleware';
+import { LeaveController } from '../controllers/leave.controller';
+import { LeaveRepository } from '../repositories/leave.repository';
 import {
   leaveIdParamSchema,
   leavePreviewQuerySchema,
   rejectLeaveSchema,
   submitLeaveSchema,
-} from './leave.schema';
-import { LeaveService } from './leave.service';
-import { leaveListQuerySchema } from './leave-list.schema';
+} from '../schemas/leave.schema';
+import { leaveListQuerySchema } from '../schemas/leave-list.schema';
+import { LeaveService } from '../services/leave.service';
 
 const prisma = PrismaService.getInstance().client;
 const leaveRepository = new LeaveRepository(prisma);

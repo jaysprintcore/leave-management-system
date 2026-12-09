@@ -1,8 +1,8 @@
 import { unifiedResponse } from 'uni-response';
 
-import { Prisma, PrismaClient } from '../../generated/prisma/client';
-import { HttpError } from '../../utils/http-error';
-import { HolidayRepository } from './holiday.repository';
+import { Prisma, PrismaClient } from '../../../generated/prisma/client';
+import { HttpError } from '../../../utils/http-error';
+import { HolidayRepository } from '../repositories/holiday.repository';
 import {
   type CalendarQuery,
   type CreateHolidayInput,
@@ -11,7 +11,7 @@ import {
   type HolidayImpactQuery,
   type HolidayListQuery,
   type UpdateHolidayInput,
-} from './holiday.schema';
+} from '../schemas/holiday.schema';
 
 export interface HolidayBulkItemError {
   index: number;

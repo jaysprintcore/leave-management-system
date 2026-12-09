@@ -5,8 +5,8 @@ import { resolve } from 'path';
 import { unifiedResponse } from 'uni-response';
 
 import { env } from './config/env-config';
-import holidayRoutes from './features/holiday/holiday.routes';
-import leaveRoutes from './features/leave/leave.routes';
+import holidayRoutes from './features/holiday/routes/holiday.routes';
+import leaveRoutes from './features/leave/routes/leave.routes';
 import userRoutes from './features/user/routes/user.routes';
 import { apiErrorHandler, unmatchedRoutes } from './middleware/api-error.middleware';
 import { pinoLogger } from './middleware/pino-logger';
