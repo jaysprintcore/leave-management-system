@@ -55,6 +55,9 @@ Browser
 The frontend has one Ant Design `ConfigProvider` at the app root. Theme and
 typography tokens live in `lms-frontend/src/theme/design-tokens.ts`; shared
 styles and the PeopleFlow blue palette are in `lms-frontend/src/index.css`.
+Login, registration, and password-reset password fields have visibility
+toggles. Authentication success messages use the shared Ant Design message
+context; the login confirmation is triggered by the successful login mutation.
 
 ## 3. Backend architecture and request flow
 
@@ -63,8 +66,9 @@ Backend source is in `lms-backend/src/`.
 ```text
 HTTP request
   → Pino request logger
-  → rate limiter and Helmet
-  → JSON parsing and CORS
+  → Helmet and CORS
+  → rate limiter
+  → JSON parsing
   → route
   → authentication / role check (protected endpoints)
   → Zod body, path, or query validation
@@ -77,19 +81,24 @@ HTTP request
 - **Routes** declare endpoints and apply middleware.
 - **Controllers** translate HTTP requests and responses.
 - **Services** implement account, leave, and holiday rules.
-- **Repositories** encapsulate user- and holiday-related database queries;
-  the leave service currently uses Prisma directly.
+- **Repositories** encapsulate database access for the User, Leave, and
+  Holiday modules.
 - **Schemas** validate input before it reaches business logic.
 - **Middleware** handles authentication, validation, logging, rate limits, and
   centralized errors.
 
 The Express app is assembled in
 [`lms-backend/src/app.ts`](./lms-backend/src/app.ts). User routes are in
-[`user.routes.ts`](./lms-backend/src/features/user/routes/user.routes.ts);
+[`user.routes.ts`](./lms-backend/src/services/user/routes/user.routes.ts);
 leave routes are in
-[`leave.routes.ts`](./lms-backend/src/features/leave/leave.routes.ts), and
-holiday routes are in
-[`holiday.routes.ts`](./lms-backend/src/features/holiday/holiday.routes.ts).
+[`leave.routes.ts`](./lms-backend/src/services/leave/routes/leave.routes.ts),
+and holiday routes are in
+[`holiday.routes.ts`](./lms-backend/src/services/holiday/routes/holiday.routes.ts).
+
+Backend feature code lives under `src/services/{user,leave,holiday}/`.
+Shared configuration, database setup, constants, middleware, and utilities
+live under `src/common/`. This organizes the single Express application; it
+does not create separately deployed services.
 
 ## 4. Database design
 
@@ -149,7 +158,7 @@ records cannot be physically removed accidentally.
 | `audit_logs` | Who changed what and the old/new values | `id`, `actor_id`, generic `entity_type`/`entity_id`, `action`, nullable JSONB `old_value`/`new_value`, and timestamps/soft-delete field. It links to the acting user, not directly to the affected entity. |
 | `holidays` | Public or organization holidays | `id`, `date` (PostgreSQL `DATE`), `name` (`VARCHAR(100)`), optional `description` (`VARCHAR(255)`), `is_active`, optional `created_by_id`, and timestamps/soft-delete field. A partial unique index allows only one non-deleted holiday per date; the date index supports date/year lookups. |
 | `password_reset_tokens` | Short-lived password recovery credentials | `id`, `user_id`, unique `token_hash`, `expires_at`, optional `used_at`, `request_ip`, `user_agent`, and `created_at`. Only the hash is stored; the raw token is not persisted. |
-| `refresh_tokens` | Refresh-token records and revocation state | `id`, `user_id`, unique `token_hash`, `expires_at`, optional `revoked_at`, and timestamps/soft-delete field. The model exists, but a refresh API flow is not currently exposed. |
+| `refresh_tokens` | Refresh-token records and revocation state | `id`, `user_id`, unique `token_hash`, `expires_at`, optional `revoked_at`, and timestamps/soft-delete field. The refresh API rotates these records; sign-out and account invalidation revoke them. |
 
 Most tables include `created_at`, `updated_at`, and nullable `deleted_at`.
 `password_reset_tokens` is an exception: it has `created_at`, `expires_at`,
@@ -297,17 +306,21 @@ outstanding refresh tokens.
 Password reset tokens are stored as hashes, expire according to
 `PASSWORD_RESET_TOKEN_TTL_MINUTES`, and are single-use. Email can use Nodemailer
 SMTP password authentication or Gmail OAuth2. In development without SMTP
-configuration, the reset link is written to the backend logs.
+configuration, the reset link is written to the backend logs. The HTML email
+uses PeopleFlow's blue-and-slate theme, a reset button, expiry and security
+copy, and a fallback link that can be copied into a browser; a plain-text
+alternative is also sent.
 
 Profile-picture uploads accept one JPG, JPEG, or PNG file. The backend checks
 the extension, MIME type, and file signature; the maximum size defaults to
 2 MB and is configurable with `PROFILE_PICTURE_MAX_MB`. With the default local
 driver, files are stored under `UPLOAD_DIR` (default `uploads`) and served
 through `/uploads/...`; the database stores a storage key and the profile
-response exposes `profilePictureUrl`. The current image is replaced or removed
-when requested; profile query/session state is updated so the new image appears
-wherever the user's avatar is shown. The S3 storage class is currently a stub
-and is not ready for use.
+response exposes `profilePictureUrl`. The profile page says “Upload photo”
+when no image exists, “Change photo” when one exists, and disables Remove when
+there is no image. Profile query/session state is updated so a new or removed
+image appears wherever the user's avatar is shown. The S3 storage class is
+currently a stub and is not ready for use.
 
 Upload the image as a multipart form field named `picture`; let the HTTP client
 set the multipart boundary:
@@ -341,7 +354,9 @@ the default is `USER`. Search is intended for employee name or email.
 The quota update body is `{ "defaultAnnualQuota": 12 }` (the numeric value is
 an example). Deactivation revokes active refresh-token records. Deletion is a
 soft delete and retains history; administrators are protected from deleting
-themselves or another administrator through this endpoint.
+themselves, another administrator, or an employee who still has pending leave
+requests. Resolve pending requests first; the frontend displays the backend
+explanation as a toast.
 
 ### Leave management
 
@@ -374,7 +389,10 @@ Example request:
 `dayType` accepts `FULL`, `HALF_FIRST`, or `HALF_SECOND`, and defaults to
 `FULL`. Rejection accepts `{ "reason": "..." }`. Request creation validates
 dates, calculates working days, checks balance and overlap rules, and records
-the request and associated balance history.
+the request and associated balance history. A request must start and end in
+the same calendar year because it is charged against one yearly balance.
+Cross-year date ranges are rejected; submit separate requests for each year.
+Unused leave balance is not automatically carried forward.
 
 ### Holiday management and calendar
 
@@ -424,6 +442,11 @@ The response reports `createdCount`, while errors include item indexes and
 messages. The admin page accepts one line per holiday in
 `YYYY-MM-DD, Holiday name` format and can read a CSV file into its preview.
 Invalid preview rows are skipped by the frontend; only valid rows are sent.
+
+The employee account table reuses shared table, pagination, and error-display
+components. It retains server-side search, role/status filters, pagination,
+and row actions. A list-load error offers retry; a blocked employee deletion
+shows the backend reason as a message rather than inline text under the table.
 
 Editing, deactivating, or deleting a holiday does not alter existing leave
 requests or balances. Before an admin makes those changes, the UI checks the
@@ -479,7 +502,7 @@ a Bearer token.
 | Route | Page/features |
 | --- | --- |
 | `/` | Employee dashboard and navigation to leave features |
-| `/profile` | Edit personal information, upload/replace/remove a profile picture, and change password |
+| `/profile` | Edit personal information, upload/replace/remove a profile picture, and change password; required form fields are marked |
 | `/leave-requests` | View leave request history and cancel pending requests |
 | `/leave-requests/new` | Apply for leave and preview working-day exclusions before submitting |
 | `/balances` | View annual leave balance |
@@ -515,7 +538,12 @@ updated frontend forms use Formik with Yup validation.
 
 The application uses a consistent blue brand palette based on `#0EA5E9`, a
 system sans-serif font stack, and centralized Ant Design theme/typography
-tokens. The four auth screens share a compact responsive card layout.
+tokens. The four auth screens share a compact responsive card layout. Login,
+registration, and reset-password fields provide eye-icon password visibility
+toggles. Registration and sign-out also show success feedback; the reset
+email follows the same PeopleFlow visual theme.
+In the profile form, full name and password-change fields are marked required;
+position and experience remain optional.
 
 ## 8. Security and operational behavior
 
@@ -523,7 +551,10 @@ tokens. The four auth screens share a compact responsive card layout.
 - Passwords are hashed with bcrypt; the API does not return password hashes.
 - Protected requests validate JWTs and check current user status and role.
 - Helmet adds standard security headers.
-- CORS allows configured frontend origins only.
+- CORS allows configured frontend origins only. It runs before the global
+  rate limiter so preflight (`OPTIONS`) requests and rate-limited responses
+  receive the appropriate CORS headers. `WHITE_LIST_URLS` must match the
+  browser origin exactly (for example, `http://localhost:5173`).
 - Global and authentication-specific rate limits are configured.
 - Pino provides structured request logging and redaction for sensitive fields.
 - Errors pass through centralized middleware; internal database error details
@@ -574,7 +605,11 @@ pnpm dev
 ```
 
 The frontend API default is `http://localhost:4000/v1`, while the backend
-defaults to port `5000`. Configure `VITE_API_ENDPOINT` or `PORT` so they agree.
+schema defaults the backend port to `5000`. Vite serves the frontend on port
+`5173` by default; keep that separate from the backend API port. Configure the
+backend's `PORT` and frontend's `VITE_API_ENDPOINT` for the actual backend
+address, and include the exact frontend origin (for example,
+`http://localhost:5173`) in backend `WHITE_LIST_URLS`.
 
 ## 10. Not implemented / current limitations
 
@@ -582,13 +617,14 @@ defaults to port `5000`. Configure `VITE_API_ENDPOINT` or `PORT` so they agree.
   scheduling future-year quota changes or adjusting existing users' quotas.
 - The S3 storage adapter is currently a placeholder; profile-picture storage
   works with the local filesystem driver.
-- A `RefreshToken` database model exists and account deactivation revokes
-  stored tokens, but there is no refresh-token endpoint or frontend refresh
-  flow in the current route set.
+- A single leave request cannot span calendar years. Split such leave into
+  separate requests that use each year's balance.
+- There is no automatic carry-forward of unused leave balance or scheduled
+  future-year quota adjustment process.
 - There is no audit-log listing screen/API route in the current Express route
   registration, despite audit records being written for relevant operations.
-- The configured Vitest tooling exists, but automated backend test files are
-  not currently included according to the backend README.
+- Vitest dependencies remain in the backend package, but the current working
+  tree has no Vitest config/setup files or automated test source files.
 - This is one deployable backend application with modular User, Leave, and
   Holiday features, not separately deployed microservices.
 
@@ -604,7 +640,7 @@ source files for the exact current implementation.
 
 Read [server.ts](./lms-backend/src/server.ts),
 [app.ts](./lms-backend/src/app.ts), and
-[prisma.config.ts](./lms-backend/src/config/prisma.config.ts) together:
+[prisma.config.ts](./lms-backend/src/common/database/prisma.config.ts) together:
 
 1. `server.ts` imports the Express app, validated environment configuration,
    the Prisma service, and the logger. `SHUTDOWN_TIMEOUT_MS` bounds how long a
@@ -622,12 +658,14 @@ Read [server.ts](./lms-backend/src/server.ts),
    in-flight requests to finish, calls `$disconnect()` to close Prisma's
    connections, and exits. The timeout prevents shutdown from hanging
    indefinitely.
-5. `app.ts` creates the Express application. It installs request logging
-   first, then rate limiting and Helmet, JSON parsing and CORS, and static
-   `/uploads` serving. It mounts user routes at `/v1/users`, leave routes at
+5. `app.ts` creates the Express application. It installs request logging,
+   then Helmet and CORS before rate limiting so preflight requests and
+   rate-limited responses include CORS headers. JSON parsing and static
+   `/uploads` serving follow. It mounts user routes at `/v1/users`, leave routes at
    `/v1/leaves`, and holiday routes at `/v1`; the centralized error handler
    and unmatched-route handler come last.
-6. `env-config.ts` parses environment variables using `env-schema.ts` at
+6. `common/config/env-config.ts` parses environment variables using
+   `env-schema.ts` at
    startup. Invalid required configuration stops startup rather than allowing
    the server to run with missing settings.
 
@@ -654,15 +692,15 @@ repository (if that module uses one), and schema:
    404. Request and internal error details go to the server logger.
 
 For examples, see
-[auth.middleware.ts](./lms-backend/src/middleware/auth.middleware.ts),
-[validation.middleware.ts](./lms-backend/src/middleware/validation.middleware.ts),
-[api-error.middleware.ts](./lms-backend/src/middleware/api-error.middleware.ts),
-[holiday.routes.ts](./lms-backend/src/features/holiday/holiday.routes.ts), and
-[holiday.controller.ts](./lms-backend/src/features/holiday/holiday.controller.ts).
+[auth.middleware.ts](./lms-backend/src/common/middleware/auth.middleware.ts),
+[validation.middleware.ts](./lms-backend/src/common/middleware/validation.middleware.ts),
+[api-error.middleware.ts](./lms-backend/src/common/middleware/api-error.middleware.ts),
+[holiday.routes.ts](./lms-backend/src/services/holiday/routes/holiday.routes.ts), and
+[holiday.controller.ts](./lms-backend/src/services/holiday/controllers/holiday.controller.ts).
 
 ### 11.3 User and profile-picture flows
 
-The user feature is under `lms-backend/src/features/user/`.
+The user feature is under `lms-backend/src/services/user/`.
 
 - **Registration:** the route validates the body; `UserService.register`
   checks for an existing email, hashes the password with bcrypt, and asks
@@ -672,8 +710,9 @@ The user feature is under `lms-backend/src/features/user/`.
 - **Login:** `UserService.login` finds the user and verifies the submitted
   password. If the valid account is inactive, it returns HTTP 403 with
   “Access denied. Your account is inactive. Please contact your administrator.”
-  No token is issued. Active users receive a signed token, which the frontend
-  stores in the auth store.
+  No token is issued. Active users receive access and refresh tokens. The
+  frontend confirms sign-in through the shared Ant Design message context
+  before the normal role-based route redirect.
 - **Password reset:** the service generates a random raw token and stores only
   its SHA-256 hash with expiry and request metadata. The raw token is sent in
   the reset link. On reset, the backend hashes the submitted token, confirms
@@ -691,18 +730,19 @@ The user feature is under `lms-backend/src/features/user/`.
   `storage.types.ts`.
 
 Key source files are
-[user.service.ts](./lms-backend/src/features/user/services/user.service.ts),
-[user.repository.ts](./lms-backend/src/features/user/repositories/user.repository.ts),
-[user.routes.ts](./lms-backend/src/features/user/routes/user.routes.ts), and
-[profile-picture-upload.middleware.ts](./lms-backend/src/features/user/middleware/profile-picture-upload.middleware.ts).
+[user.service.ts](./lms-backend/src/services/user/services/user.service.ts),
+[user.repository.ts](./lms-backend/src/services/user/repositories/user.repository.ts),
+[user.routes.ts](./lms-backend/src/services/user/routes/user.routes.ts), and
+[profile-picture-upload.middleware.ts](./lms-backend/src/services/user/middleware/profile-picture-upload.middleware.ts).
 Schemas define accepted request shapes; `user.types.ts` carries service input
 types, and `user-list.schema.ts` handles employee-list filtering/pagination.
 
 ### 11.4 Leave request and balance flow
 
 The core implementation is in
-[leave.service.ts](./lms-backend/src/features/leave/leave.service.ts) and
-[working-days.ts](./lms-backend/src/features/leave/working-days.ts):
+[leave.service.ts](./lms-backend/src/services/leave/services/leave.service.ts),
+[leave.repository.ts](./lms-backend/src/services/leave/repositories/leave.repository.ts),
+and [working-days.ts](./lms-backend/src/services/leave/utils/working-days.ts):
 
 1. `leave.routes.ts` applies authentication, admin-only decision middleware
    where applicable, and request/query validation from `leave.schema.ts` and
@@ -734,11 +774,11 @@ The core implementation is in
 
 The holiday module's route wiring, validation, response mapping, and database
 queries are separated across
-[holiday.routes.ts](./lms-backend/src/features/holiday/holiday.routes.ts),
-[holiday.schema.ts](./lms-backend/src/features/holiday/holiday.schema.ts),
-[holiday.controller.ts](./lms-backend/src/features/holiday/holiday.controller.ts),
-[holiday.service.ts](./lms-backend/src/features/holiday/holiday.service.ts),
-and [holiday.repository.ts](./lms-backend/src/features/holiday/holiday.repository.ts).
+[holiday.routes.ts](./lms-backend/src/services/holiday/routes/holiday.routes.ts),
+[holiday.schema.ts](./lms-backend/src/services/holiday/schemas/holiday.schema.ts),
+[holiday.controller.ts](./lms-backend/src/services/holiday/controllers/holiday.controller.ts),
+[holiday.service.ts](./lms-backend/src/services/holiday/services/holiday.service.ts),
+and [holiday.repository.ts](./lms-backend/src/services/holiday/repositories/holiday.repository.ts).
 
 - Public holiday lists and calendar routes require a valid session. Admin
   list, impact, create, update, delete, and bulk routes additionally require
@@ -809,7 +849,8 @@ Examples: login and password recovery live in
 `features/holiday/`; employee administration hooks/services/types live in
 `features/admin/`. Routed application screens are in `src/pages/`, shared
 route guards are in `src/routes/`, and the authenticated sidebar/header live
-in `src/layouts/` and `src/components/`.
+in `src/layouts/` and `src/components/`. Shared table and error components
+are in `src/components/common/`.
 
 As an example, submitting leave runs from the Formik page to
 `useSubmitLeaveMutation`, then to the leave service's Axios function. The API
@@ -823,19 +864,20 @@ security or correctness boundaries.
 
 | Source area | Responsibility |
 | --- | --- |
-| `lms-backend/src/config/` | Environment parsing and shared Prisma client/service |
-| `lms-backend/src/constants/` | Shared configuration values and response messages |
-| `lms-backend/src/features/user/` | Auth, profile, password recovery, employee administration, controllers, routes, repositories, schemas, types |
-| `lms-backend/src/features/leave/` | Leave routes/controllers, request validation, business rules, workday calculation |
-| `lms-backend/src/features/holiday/` | Holiday/calendar routes, validation, business rules, database query repository |
-| `lms-backend/src/middleware/` | Auth/roles, Zod validation, logging, security limits, and error responses |
-| `lms-backend/src/services/storage/` | Storage contract and local/S3 adapters |
-| `lms-backend/src/utils/` | Token generation, HTTP errors, and pagination helpers |
+| `lms-backend/src/common/config/` | Environment parsing and validation |
+| `lms-backend/src/common/database/` | Shared Prisma client/service |
+| `lms-backend/src/common/constants/` | Shared configuration values and response messages |
+| `lms-backend/src/common/middleware/` | Auth/roles, Zod validation, logging, security limits, and error responses |
+| `lms-backend/src/common/utils/` | Token generation, HTTP errors, and pagination helpers |
+| `lms-backend/src/services/user/` | Auth, profile, password recovery, employee administration, and storage adapters |
+| `lms-backend/src/services/leave/` | Leave routes/controllers/repository, validation, business rules, workday calculation |
+| `lms-backend/src/services/holiday/` | Holiday/calendar routes, validation, business rules, database query repository |
 | `lms-frontend/src/features/` | Feature-specific API services, hooks, types, schemas, and auth/profile pages |
 | `lms-frontend/src/pages/` | Dashboard, leave, balance, holiday, and admin screens |
 | `lms-frontend/src/routes/` | Route table and public/private/admin guards |
 | `lms-frontend/src/lib/` | Axios client/interceptors, API response helpers, query client, and utilities |
 | `lms-frontend/src/store/` | Auth/session state and shared frontend state |
+| `lms-frontend/src/components/common/` | Shared dynamic table, pagination configuration, and error display |
 | `lms-frontend/src/components/`, `hooks/`, `layouts/`, `theme/` | Reusable UI, shared hooks, signed-in shell, and design tokens |
 
 ### 11.9 Where to start when changing a feature
