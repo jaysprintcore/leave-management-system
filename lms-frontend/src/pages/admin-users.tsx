@@ -216,7 +216,13 @@ export default function AdminUsersPage() {
                   deleteMutation.variables === employee.id,
               }}
               okText="Delete employee"
-              onConfirm={() => deleteMutation.mutate(employee.id)}
+              onConfirm={() =>
+                deleteMutation.mutate(employee.id, {
+                  onError: (error) => {
+                    void message.error(error.message);
+                  },
+                })
+              }
               title={`Delete ${employee.fullName}?`}
             >
               <Tooltip title="Delete employee">
@@ -352,14 +358,6 @@ export default function AdminUsersPage() {
             role="alert"
           >
             {updateStatusMutation.error.message}
-          </p>
-        )}
-        {deleteMutation.isError && (
-          <p
-            className="border-t border-slate-100 px-5 py-3 text-sm text-red-700"
-            role="alert"
-          >
-            {deleteMutation.error.message}
           </p>
         )}
       </section>

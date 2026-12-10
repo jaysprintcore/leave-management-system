@@ -1,8 +1,7 @@
 import { Input } from 'antd';
 import { useFormik } from 'formik';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
-import { withSuccessMessage } from '@/features/login/components/auth-success-notice';
 import { useAntdMessage } from '@/hooks/use-antd-message';
 import AuthLayout from '../components/auth-layout';
 import { useLoginMutation } from '../hooks/use-login-mutation';
@@ -11,7 +10,6 @@ import { loginSchema } from '../validation/login-schema';
 
 export default function LoginPage() {
   const location = useLocation();
-  const navigate = useNavigate();
   const passwordResetSuccess = (
     location.state as {
       passwordResetSuccess?: boolean;
@@ -33,15 +31,6 @@ export default function LoginPage() {
       mutation.mutate(
         { ...credentials, email: credentials.email.trim().toLowerCase() },
         {
-          onSuccess: () => {
-          void navigate(location.pathname, {
-            replace: true,
-            state: withSuccessMessage(
-              location.state,
-              'Signed in successfully.'
-            ),
-          });
-          },
           onError: (error) => {
             void message.error(error.message);
           },

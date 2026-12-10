@@ -52,7 +52,7 @@ export default function MyLeavePage() {
       </header>
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl bg-white p-4">
-        <label className="text-sm text-slate-700">
+        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
           Status
           <Select<LeaveStatus | 'ALL'>
             aria-label="Status filter"
