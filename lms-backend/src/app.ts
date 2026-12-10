@@ -20,13 +20,14 @@ const allowedURLs = env.WHITE_LIST_URLS || [];
 // including ones that fail during body parsing below.
 app.use(pinoLogger);
 
-// Security middleware
-app.use(rateLimiter);
+// Apply security headers and CORS before rate limiting so preflight responses
+// and rate-limit errors include the appropriate CORS headers.
 app.use(helmet());
+app.use(cors({ origin: allowedURLs }));
+app.use(rateLimiter);
 
-// Global Middlewares
+// Global middleware
 app.use(express.json());
-app.use(cors({ origin: allowedURLs })); // Restrict CORS to the configured whitelist
 
 app.use(
   '/uploads',
