@@ -249,12 +249,12 @@ export default function ProfilePage() {
                   icon={<CameraOutlined />}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  Change photo
+                  {user.profilePictureUrl ? 'Change photo' : 'Upload photo'}
                 </Button>
               )}
               <Button
                 danger
-                disabled={pictureIsBusy}
+                disabled={pictureIsBusy || !user.profilePictureUrl}
                 icon={<DeleteOutlined />}
                 loading={removePictureMutation.isPending}
                 onClick={onRemovePicture}
@@ -277,13 +277,17 @@ export default function ProfilePage() {
               className="mb-1.5 block text-sm font-medium text-slate-700"
               htmlFor="profile-full-name"
             >
-              Full name
+              Full name{' '}
+              <span className="text-red-600" aria-hidden="true">
+                *
+              </span>
             </label>
             <Input
               id="profile-full-name"
               name="fullName"
               onBlur={profileFormik.handleBlur}
               onChange={profileFormik.handleChange}
+              required
               status={
                 profileFormik.touched.fullName && profileFormik.errors.fullName
                   ? 'error'
@@ -405,7 +409,10 @@ export default function ProfilePage() {
               className="mb-1.5 block text-sm font-medium text-slate-700"
               htmlFor="current-password"
             >
-              Current password
+              Current password{' '}
+              <span className="text-red-600" aria-hidden="true">
+                *
+              </span>
             </label>
             <Input.Password
               autoComplete="current-password"
@@ -413,6 +420,7 @@ export default function ProfilePage() {
               name="currentPassword"
               onBlur={passwordFormik.handleBlur}
               onChange={passwordFormik.handleChange}
+              required
               status={
                 passwordFormik.touched.currentPassword &&
                 passwordFormik.errors.currentPassword
@@ -433,7 +441,10 @@ export default function ProfilePage() {
               className="mb-1.5 block text-sm font-medium text-slate-700"
               htmlFor="new-password"
             >
-              New password
+              New password{' '}
+              <span className="text-red-600" aria-hidden="true">
+                *
+              </span>
             </label>
             <Input.Password
               autoComplete="new-password"
@@ -441,6 +452,7 @@ export default function ProfilePage() {
               name="newPassword"
               onBlur={passwordFormik.handleBlur}
               onChange={passwordFormik.handleChange}
+              required
               status={
                 passwordFormik.touched.newPassword &&
                 passwordFormik.errors.newPassword
@@ -461,7 +473,10 @@ export default function ProfilePage() {
               className="mb-1.5 block text-sm font-medium text-slate-700"
               htmlFor="confirm-new-password"
             >
-              Confirm new password
+              Confirm new password{' '}
+              <span className="text-red-600" aria-hidden="true">
+                *
+              </span>
             </label>
             <Input.Password
               autoComplete="new-password"
@@ -469,6 +484,7 @@ export default function ProfilePage() {
               name="confirmNewPassword"
               onBlur={passwordFormik.handleBlur}
               onChange={passwordFormik.handleChange}
+              required
               status={
                 passwordFormik.touched.confirmNewPassword &&
                 passwordFormik.errors.confirmNewPassword
