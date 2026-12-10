@@ -1,6 +1,8 @@
+import { Input } from 'antd';
 import { useFormik } from 'formik';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
+import { withSuccessMessage } from '@/features/login/components/auth-success-notice';
 import { useAntdMessage } from '@/hooks/use-antd-message';
 import AuthLayout from '../components/auth-layout';
 import { useLoginMutation } from '../hooks/use-login-mutation';
@@ -9,6 +11,7 @@ import { loginSchema } from '../validation/login-schema';
 
 export default function LoginPage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const passwordResetSuccess = (
     location.state as {
       passwordResetSuccess?: boolean;
@@ -31,7 +34,13 @@ export default function LoginPage() {
         { ...credentials, email: credentials.email.trim().toLowerCase() },
         {
           onSuccess: () => {
-            void message.success('Signed in successfully.');
+          void navigate(location.pathname, {
+            replace: true,
+            state: withSuccessMessage(
+              location.state,
+              'Signed in successfully.'
+            ),
+          });
           },
           onError: (error) => {
             void message.error(error.message);
@@ -87,15 +96,19 @@ export default function LoginPage() {
           <label className="auth-label" htmlFor="password">
             Password
           </label>
-          <input
+          <Input.Password
             autoComplete="current-password"
-            className="auth-input"
+            className="auth-input auth-password"
             id="password"
             name="password"
             onBlur={formik.handleBlur}
             onChange={formik.handleChange}
             placeholder="Enter your password"
-            type="password"
+            status={
+              formik.touched.password && formik.errors.password
+                ? 'error'
+                : undefined
+            }
             value={formik.values.password}
             aria-invalid={Boolean(
               formik.touched.password && formik.errors.password

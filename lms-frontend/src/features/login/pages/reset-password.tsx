@@ -1,3 +1,4 @@
+import { Input } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import { useFormik } from 'formik';
 import { useEffect, useState } from 'react';
@@ -20,7 +21,6 @@ function readResetToken(): string {
 
 export default function ResetPasswordPage() {
   const [token] = useState(readResetToken);
-  const [showPasswords, setShowPasswords] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const message = useAntdMessage();
@@ -96,28 +96,23 @@ export default function ResetPasswordPage() {
             <label className="auth-label" htmlFor="new-password">
               New password
             </label>
-            <div className="flex gap-2">
-              <input
-                autoComplete="new-password"
-                className="auth-input"
-                id="new-password"
-                name="password"
-                onBlur={formik.handleBlur}
-                onChange={formik.handleChange}
-                type={showPasswords ? 'text' : 'password'}
-                value={formik.values.password}
-                aria-invalid={Boolean(
-                  formik.touched.password && formik.errors.password
-                )}
-              />
-              <button
-                className="shrink-0 rounded-lg border border-slate-300 px-3 text-sm text-slate-700"
-                onClick={() => setShowPasswords((value) => !value)}
-                type="button"
-              >
-                {showPasswords ? 'Hide' : 'Show'}
-              </button>
-            </div>
+            <Input.Password
+              autoComplete="new-password"
+              className="auth-input auth-password"
+              id="new-password"
+              name="password"
+              onBlur={formik.handleBlur}
+              onChange={formik.handleChange}
+              status={
+                formik.touched.password && formik.errors.password
+                  ? 'error'
+                  : undefined
+              }
+              value={formik.values.password}
+              aria-invalid={Boolean(
+                formik.touched.password && formik.errors.password
+              )}
+            />
             {formik.touched.password && formik.errors.password && (
               <p className="mt-1.5 text-sm text-red-600" role="alert">
                 {formik.errors.password}
@@ -133,14 +128,18 @@ export default function ResetPasswordPage() {
             <label className="auth-label" htmlFor="confirm-password">
               Confirm new password
             </label>
-            <input
+            <Input.Password
               autoComplete="new-password"
-              className="auth-input"
+              className="auth-input auth-password"
               id="confirm-password"
               name="confirmPassword"
               onBlur={formik.handleBlur}
               onChange={formik.handleChange}
-              type={showPasswords ? 'text' : 'password'}
+              status={
+                formik.touched.confirmPassword && formik.errors.confirmPassword
+                  ? 'error'
+                  : undefined
+              }
               value={formik.values.confirmPassword}
               aria-invalid={Boolean(
                 formik.touched.confirmPassword && formik.errors.confirmPassword

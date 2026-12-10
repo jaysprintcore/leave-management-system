@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 
 import ProfileGate from '@/components/auth/profile-gate';
+import AuthSuccessNotice from '@/features/login/components/auth-success-notice';
 import { useCurrentUserQuery } from '@/features/login/hooks/use-current-user-query';
 import { useAuthStore } from '@/store/auth-store';
 
@@ -39,8 +40,19 @@ export default function PublicRoute() {
     const from = (location.state as { from?: { pathname?: string } } | null)
       ?.from?.pathname;
     const defaultPath = profileQuery.data.role === 'ADMIN' ? '/admin' : '/';
-    return <Navigate replace to={from || defaultPath} />;
+    return (
+      <Navigate
+        replace
+        state={location.state as Record<string, unknown> | null}
+        to={from || defaultPath}
+      />
+    );
   }
 
-  return <Outlet />;
+  return (
+    <>
+      <AuthSuccessNotice />
+      <Outlet />
+    </>
+  );
 }

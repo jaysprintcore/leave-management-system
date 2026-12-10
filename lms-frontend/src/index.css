@@ -137,6 +137,33 @@ p.text-sm.text-slate-500 {
   border-color: #dc2626;
 }
 
+.auth-password.ant-input-affix-wrapper {
+  border: 1px solid var(--color-brand-border);
+  border-radius: 0.75rem;
+  background: var(--color-brand-subtle);
+  box-shadow: none;
+}
+
+.auth-password.ant-input-affix-wrapper .ant-input {
+  background: transparent;
+  color: #0f172a;
+}
+
+.auth-password.ant-input-affix-wrapper:hover {
+  border-color: var(--color-brand-primary);
+}
+
+.auth-password.ant-input-affix-wrapper-focused {
+  border-color: var(--color-brand-primary);
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--brand-focus-shadow);
+}
+
+.auth-password.ant-input-affix-wrapper-status-error,
+.auth-password.ant-input-affix-wrapper[aria-invalid='true'] {
+  border-color: #dc2626;
+}
+
 .auth-label {
   display: block;
   margin-bottom: 0.5rem;

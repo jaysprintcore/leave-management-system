@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 
 import Header from '@/components/ui/header/header';
+import AuthSuccessNotice from '@/features/login/components/auth-success-notice';
 import { useCurrentUserQuery } from '@/features/login/hooks/use-current-user-query';
 
 const employeeNavigation = [
@@ -47,6 +48,7 @@ export default function AppLayout() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
+      <AuthSuccessNotice />
       <Header
         navigationOpen={navigationOpen}
         onToggleNavigation={() => setNavigationOpen((isOpen) => !isOpen)}

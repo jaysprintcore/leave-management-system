@@ -1,6 +1,8 @@
+import { Input } from 'antd';
 import { useFormik } from 'formik';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
+import { withSuccessMessage } from '@/features/login/components/auth-success-notice';
 import { useAntdMessage } from '@/hooks/use-antd-message';
 import AuthLayout from '../components/auth-layout';
 import { useRegisterMutation } from '../hooks/use-register-mutation';
@@ -8,6 +10,8 @@ import { type RegisterCredentials } from '../types/auth';
 import { registerSchema } from '../validation/register-schema';
 
 export default function RegisterPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const message = useAntdMessage();
   const mutation = useRegisterMutation();
   const formik = useFormik<RegisterCredentials>({
@@ -22,7 +26,13 @@ export default function RegisterPage() {
         },
         {
           onSuccess: () => {
-            void message.success('Account created successfully.');
+            void navigate(location.pathname, {
+              replace: true,
+              state: withSuccessMessage(
+                location.state,
+                'Account created successfully.'
+              ),
+            });
           },
           onError: (error) => {
             void message.error(error.message);
@@ -95,14 +105,18 @@ export default function RegisterPage() {
           <label className="auth-label" htmlFor="password">
             Password
           </label>
-          <input
+          <Input.Password
             autoComplete="new-password"
-            className="auth-input"
+            className="auth-input auth-password"
             id="password"
-            type="password"
             name="password"
             onBlur={formik.handleBlur}
             onChange={formik.handleChange}
+            status={
+              formik.touched.password && formik.errors.password
+                ? 'error'
+                : undefined
+            }
             value={formik.values.password}
             aria-invalid={Boolean(
               formik.touched.password && formik.errors.password
@@ -123,14 +137,18 @@ export default function RegisterPage() {
           <label className="auth-label" htmlFor="password2">
             Confirm password
           </label>
-          <input
+          <Input.Password
             autoComplete="new-password"
-            className="auth-input"
+            className="auth-input auth-password"
             id="password2"
-            type="password"
             name="password2"
             onBlur={formik.handleBlur}
             onChange={formik.handleChange}
+            status={
+              formik.touched.password2 && formik.errors.password2
+                ? 'error'
+                : undefined
+            }
             value={formik.values.password2}
             aria-invalid={Boolean(
               formik.touched.password2 && formik.errors.password2

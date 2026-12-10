@@ -7,6 +7,7 @@ import { Button, Dropdown } from 'antd';
 import { useNavigate } from 'react-router-dom';
 
 import { useLogout } from '@/features/login/hooks/use-logout';
+import { withSuccessMessage } from '@/features/login/components/auth-success-notice';
 import { type AuthUser } from '@/features/login/types/auth';
 import { useAntdMessage } from '@/hooks/use-antd-message';
 
@@ -30,12 +31,19 @@ export default function UserMenu({ user }: { user?: AuthUser }) {
           }
           if (key === 'sign-out') {
             void logout()
+              .then(() => {
+                void navigate('/login', {
+                  replace: true,
+                  state: withSuccessMessage(
+                    null,
+                    'Signed out successfully.'
+                  ),
+                });
+              })
               .catch((error: unknown) => {
                 void message.error(
                   error instanceof Error ? error.message : 'Unable to sign out.'
                 );
-              })
-              .finally(() => {
                 void navigate('/login', { replace: true });
               });
           }
