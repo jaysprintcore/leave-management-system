@@ -4,7 +4,7 @@ FROM node:20-alpine
 WORKDIR /app
 
 # Prisma requires DATABASE_URL during generation
-ENV DATABASE_URL="postgresql://postgres:Admin%40123456@localhost:5432/lms_db?schema=public"
+ENV DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB}?schema=public"
 
 COPY package*.json ./
 
