@@ -67,4 +67,4 @@ app.use(apiErrorHandler);
 // Middleware for handling unmatched routes
 app.use(unmatchedRoutes);
 
-export default app;
+export = app;
