@@ -84,7 +84,8 @@ export const pinoLogger = pinoHttp({
   logger,
   serializers: {
     req: req => ({
-      ...pino.stdSerializers.req(req),
+      id: req.id,
+      method: req.method,
       url: safeRequestUrl(req.url),
     }),
   },
