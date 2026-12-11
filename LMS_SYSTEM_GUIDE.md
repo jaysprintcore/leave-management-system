@@ -225,8 +225,10 @@ to remain consistent.
 Base path: `/v1`.
 
 The frontend uses `VITE_API_ENDPOINT`, defaulting to
-`http://localhost:4000/v1`. The backend's `PORT` defaults to `5000`, so configure
-the frontend endpoint to match the port used by the running backend.
+`http://localhost:4000/v1`. The backend's environment schema defaults `PORT` to
+`5000`; the checked-in development environment sets it to `4000`. When using
+Docker Compose, the backend listens on and is published as port `4000`, so the
+browser uses `http://localhost:4000/v1`.
 
 Most responses use a common structure similar to:
 
@@ -448,6 +450,11 @@ components. It retains server-side search, role/status filters, pagination,
 and row actions. A list-load error offers retry; a blocked employee deletion
 shows the backend reason as a message rather than inline text under the table.
 
+The employee's `/leave-requests` page displays requests in one table with
+dates, leave type, working-day count, reason, status, and a cancel action for
+pending requests only. The status filter and server-side pagination are
+preserved, with one pagination control below the table.
+
 Editing, deactivating, or deleting a holiday does not alter existing leave
 requests or balances. Before an admin makes those changes, the UI checks the
 impact endpoint and warns how many pending or approved leave requests already
@@ -503,7 +510,7 @@ a Bearer token.
 | --- | --- |
 | `/` | Employee dashboard and navigation to leave features |
 | `/profile` | Edit personal information, upload/replace/remove a profile picture, and change password; required form fields are marked |
-| `/leave-requests` | View leave request history and cancel pending requests |
+| `/leave-requests` | View a filterable, paginated leave-request table and cancel pending requests |
 | `/leave-requests/new` | Apply for leave and preview working-day exclusions before submitting |
 | `/balances` | View annual leave balance |
 | `/holidays` | Calendar of holidays and the signed-in user's pending/approved leave; holiday list for the selected year |
@@ -577,6 +584,61 @@ URLs resolve correctly.
 
 Prerequisites: Node.js/npm, PostgreSQL, and a configured local environment.
 
+### Docker Compose development setup
+
+The workspace-root [`docker-compose.yml`](./docker-compose.yml) starts the
+backend and frontend in development containers. It does not start PostgreSQL:
+the backend connects to a PostgreSQL server running on the host at
+`host.docker.internal:5432`. Create the `lms_db` database first and ensure its
+credentials match the Compose variables.
+
+From the workspace root in PowerShell, create the ignored environment files:
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item lms-backend\.env.dev.example lms-backend\.env.dev
+```
+
+Set the root `.env` PostgreSQL username, password, and database name to match
+the host database; Compose uses those values to construct the backend
+container's database URL. In `lms-backend\.env.dev`, replace placeholder values
+with valid secrets; in particular, `JWT_SECRET` must be at least 32 characters.
+That backend file supplies `NODE_ENV`, `PORT`, and `UPLOAD_DIR`. Compose
+intentionally overrides only the backend's `DATABASE_URL` (for the
+container-to-host database address) and `WHITE_LIST_URLS` (for the browser
+origins used here). Set `PUBLIC_BASE_URL=http://localhost:4000` in the backend
+env file so generated profile-picture URLs are reachable from the browser.
+The frontend container receives
+`VITE_API_ENDPOINT=http://localhost:4000/v1`, which takes precedence over a
+frontend `.env` value in the container; that file is for running Vite directly
+on the host.
+
+Start both apps from the workspace root:
+
+```powershell
+docker compose up --build
+```
+
+Open `http://localhost:5173`; the API is exposed at
+`http://localhost:4000` (also container port `4000`). On backend startup,
+Compose's command generates the Prisma client, applies deployed migrations,
+and starts the development server. Database migrations must be available and
+the host PostgreSQL service must be ready before starting the backend.
+
+The Compose setup does not create an administrator automatically. To seed one,
+add `ADMIN_FULL_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` to the ignored
+`lms-backend\.env.dev` file, then run:
+
+```powershell
+docker compose exec backend npm run db:seed
+```
+
+Uploaded profile pictures are served at `/uploads/...` and kept in the
+`backend_uploads` named volume, so they persist across container recreations
+but do not appear in the host's `lms-backend\uploads` directory. This Compose
+configuration is for local development (bind-mounted source and development
+servers), not production.
+
 ### Backend
 
 From `lms-backend/`:
@@ -604,12 +666,13 @@ pnpm install
 pnpm dev
 ```
 
-The frontend API default is `http://localhost:4000/v1`, while the backend
-schema defaults the backend port to `5000`. Vite serves the frontend on port
-`5173` by default; keep that separate from the backend API port. Configure the
-backend's `PORT` and frontend's `VITE_API_ENDPOINT` for the actual backend
-address, and include the exact frontend origin (for example,
-`http://localhost:5173`) in backend `WHITE_LIST_URLS`.
+For processes run directly on the host, the frontend API default is
+`http://localhost:4000/v1`; the backend `.env.dev.example` sets `PORT=4000`
+(the schema fallback is `5000`). Vite serves the frontend on port `5173`.
+Configure the backend's `PORT` and frontend's `VITE_API_ENDPOINT` for the
+actual backend address, and include the exact frontend origin (for example,
+`http://localhost:5173`) in backend `WHITE_LIST_URLS`. For Docker Compose
+addresses and commands, use the Docker Compose setup above.
 
 ## 10. Not implemented / current limitations
 
@@ -850,7 +913,8 @@ Examples: login and password recovery live in
 `features/admin/`. Routed application screens are in `src/pages/`, shared
 route guards are in `src/routes/`, and the authenticated sidebar/header live
 in `src/layouts/` and `src/components/`. Shared table and error components
-are in `src/components/common/`.
+are in `src/components/common/`; both employee accounts and personal leave
+history use the shared table UI.
 
 As an example, submitting leave runs from the Formik page to
 `useSubmitLeaveMutation`, then to the leave service's Axios function. The API
