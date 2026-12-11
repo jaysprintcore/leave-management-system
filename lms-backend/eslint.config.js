@@ -16,6 +16,7 @@ export default [
       'node_modules',
       'prisma',
       'prisma.config.ts',
+      'scripts/**',
       'src/generated',
       'vitest.config.mts',
       'vitest.setup.ts',
