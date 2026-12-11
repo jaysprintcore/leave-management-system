@@ -41,6 +41,7 @@ function safeRequestUrl(url: string | undefined): string | undefined {
 // eslint-disable-next-line node/no-process-env
 const isDevelopment = process.env.NODE_ENV === 'development';
 
+// eslint-disable-next-line node/no-process-env
 const isServerless = Boolean(process.env.VERCEL);
 
 if (!isDevelopment && !isServerless) {
