@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
@@ -11,25 +8,253 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id        String   @id @default(uuid())
-  firstName String?
-  lastName  String?
-  email     String   @unique
-  password  String?
-  roleId    String?
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  // Relationships
-  role      Roles?   @relation(fields: [roleId], references: [id])
+enum UserRole {
+  USER
+  ADMIN
 
-  @@index([roleId])
+  @@map("user_role")
 }
 
-model Roles {
-  id     String  @id @default(uuid())
-  name   String
-  active Boolean @default(true)
-  user   User[]
+enum ExperienceCategory {
+  ZERO_TO_THREE
+  THREE_TO_FIVE
+  FIVE_TO_TEN
+  TEN_PLUS
+
+  @@map("experience_category")
+}
+
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@map("leave_request_status")
+}
+
+enum LeaveDayType {
+  FULL
+  HALF_FIRST
+  HALF_SECOND
+
+  @@map("leave_day_type")
+}
+
+enum BalanceTransactionType {
+  REQUEST_SUBMITTED
+  REQUEST_APPROVED
+  REQUEST_REJECTED
+  REQUEST_CANCELLED
+  QUOTA_ADJUSTED
+  YEARLY_ROLLOVER
+
+  @@map("balance_transaction_type")
+}
+
+model User {
+  id                 String              @id @default(uuid())
+  fullName           String              @map("full_name")
+  email              String
+  passwordHash       String?             @map("password_hash")
+  position           String?             @db.VarChar(100)
+  experienceCategory ExperienceCategory? @map("experience_category")
+  profilePictureKey  String?             @map("profile_picture_key")
+  role               UserRole            @default(USER)
+  isActive           Boolean             @default(true) @map("is_active")
+  passwordChangedAt  DateTime?           @map("password_changed_at")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  deletedAt          DateTime?           @map("deleted_at")
+
+  leaveQuotas         LeaveQuota[]
+  leaveBalances       LeaveBalance[]
+  leaveRequests       LeaveRequest[]
+  balanceTransactions LeaveBalanceTransaction[] @relation("BalanceTransactionActor")
+  auditLogs           AuditLog[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  createdHolidays     Holiday[]
+
+  @@index([deletedAt])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model LeavePolicy {
+  id                 Int       @id @default(1)
+  defaultAnnualQuota Decimal   @default(12) @map("default_annual_quota") @db.Decimal(7, 2)
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  deletedAt          DateTime? @map("deleted_at")
+
+  @@index([deletedAt])
+  @@map("leave_policies")
+}
+
+model LeaveQuota {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  year      Int
+  totalDays Decimal   @map("total_days") @db.Decimal(7, 2)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, year])
+  @@index([deletedAt])
+  @@map("leave_quotas")
+}
+
+model LeaveBalance {
+  id             String    @id @default(uuid())
+  userId         String    @map("user_id")
+  year           Int
+  quota          Decimal   @db.Decimal(7, 2)
+  openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(7, 2)
+  used           Decimal   @default(0) @db.Decimal(7, 2)
+  pending        Decimal   @default(0) @db.Decimal(7, 2)
+  closingBalance Decimal   @map("closing_balance") @db.Decimal(7, 2)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  user         User                       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  leaveRequests LeaveRequest[]
+  transactions LeaveBalanceTransaction[]
+
+  @@index([userId, year])
+  @@index([deletedAt])
+  @@unique([userId, id])
+  @@map("leave_balances")
+}
+
+model LeaveRequest {
+  id             String              @id @default(uuid())
+  userId         String              @map("user_id")
+  balanceId      String              @map("balance_id")
+  startDate      DateTime            @map("start_date") @db.Date
+  endDate        DateTime            @map("end_date") @db.Date
+  dayType        LeaveDayType        @default(FULL) @map("day_type")
+  days           Decimal             @db.Decimal(7, 2)
+  reason         String
+  status         LeaveRequestStatus  @default(PENDING)
+  rejectionReason String?            @map("rejection_reason")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+  deletedAt      DateTime?           @map("deleted_at")
+
+  user         User                       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  balance      LeaveBalance              @relation(fields: [userId, balanceId], references: [userId, id], onDelete: Restrict)
+  transactions LeaveBalanceTransaction[]
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+  @@index([balanceId, status])
+  @@index([status, createdAt])
+  @@index([startDate, endDate])
+  @@index([deletedAt])
+  @@unique([balanceId, id])
+  @@map("leave_requests")
+}
+
+model LeaveBalanceTransaction {
+  id                     String                  @id @default(uuid())
+  balanceId              String                  @map("balance_id")
+  leaveRequestId         String?                 @map("leave_request_id")
+  actorId                String                  @map("actor_id")
+  type                   BalanceTransactionType
+  quotaChange            Decimal                 @default(0) @map("quota_change") @db.Decimal(7, 2)
+  openingBalanceChange   Decimal                 @default(0) @map("opening_balance_change") @db.Decimal(7, 2)
+  usedChange             Decimal                 @default(0) @map("used_change") @db.Decimal(7, 2)
+  pendingChange          Decimal                 @default(0) @map("pending_change") @db.Decimal(7, 2)
+  closingBalanceChange   Decimal                 @default(0) @map("closing_balance_change") @db.Decimal(7, 2)
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime                @updatedAt @map("updated_at")
+  deletedAt              DateTime?               @map("deleted_at")
+
+  balance      LeaveBalance  @relation(fields: [balanceId], references: [id], onDelete: Restrict)
+  leaveRequest LeaveRequest? @relation(fields: [balanceId, leaveRequestId], references: [balanceId, id], onDelete: Restrict)
+  actor        User          @relation("BalanceTransactionActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([balanceId, createdAt])
+  @@index([leaveRequestId])
+  @@index([actorId])
+  @@index([deletedAt])
+  @@map("leave_balance_transactions")
+}
+
+model AuditLog {
+  id         String    @id @default(uuid())
+  actorId    String    @map("actor_id")
+  entityType String    @map("entity_type")
+  entityId   String    @map("entity_id")
+  action     String
+  oldValue   Json?     @map("old_value") @db.JsonB
+  newValue   Json?     @map("new_value") @db.JsonB
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId])
+  @@index([deletedAt])
+  @@map("audit_logs")
+}
+
+model PasswordResetToken {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
+  usedAt     DateTime? @map("used_at")
+  requestIp  String?   @map("request_ip")
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, expiresAt])
+  @@index([deletedAt])
+  @@map("refresh_tokens")
+}
+
+model Holiday {
+  id          String    @id @default(uuid())
+  date        DateTime  @db.Date
+  name        String    @db.VarChar(100)
+  description String?   @db.VarChar(255)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdById String?   @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([date])
+  @@index([deletedAt])
+  @@index([createdById])
+  @@map("holidays")
 }

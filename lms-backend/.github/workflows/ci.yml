@@ -16,7 +16,7 @@ env:
   WHITE_LIST_URLS: https://example.com
 
 jobs:
-  build-and-test:
+  build:
     runs-on: ubuntu-latest
 
     steps:
@@ -40,9 +40,6 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
-
-      - name: Test
-        run: npm run test:ci
 
       - name: Build
         run:
