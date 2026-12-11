@@ -289,6 +289,68 @@ Validated at startup by `src/common/config/env-schema.ts` — the app exits imme
 | `JWT_EXPIRES_IN`       | No       | `1d`          | Any `jsonwebtoken` `expiresIn` value                                  |
 | `WHITE_LIST_URLS`      | Yes      | —             | Comma-separated list of allowed CORS origins                          |
 
+## Docker Compose (workspace development)
+
+The workspace-level [`docker-compose.yml`](../docker-compose.yml) starts the
+backend and frontend in development mode. It expects Docker Desktop and a
+PostgreSQL server running on the host at port `5432`; PostgreSQL is **not**
+started by Compose. Create the `lms_db` database first, and make its username,
+password, and database name match the root `.env` values.
+
+From the workspace root, create the Compose and backend environment files:
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item lms-backend\.env.dev.example lms-backend\.env.dev
+```
+
+Edit `.env` with the host PostgreSQL credentials; this root file is used by
+Compose to build the container's database URL; keep only `POSTGRES_USER`,
+`POSTGRES_PASSWORD`, and `POSTGRES_DB` there. Edit `lms-backend\.env.dev` and
+replace placeholder secrets with valid values, including a `JWT_SECRET` of at
+least 32 characters. This backend file provides the app settings, including a
+`DATABASE_URL` for running the backend directly on your host, as well as
+`NODE_ENV`, `PORT`, and `UPLOAD_DIR`. For the backend container, Compose
+intentionally overrides only `DATABASE_URL` (so the container can reach host
+PostgreSQL) and `WHITE_LIST_URLS` (for the browser origins used by this setup).
+If your `.env.dev` has `POSTGRES_*` entries, remove them; those values belong
+only in the root `.env` and are not read from the backend env file.
+
+Start both applications from the workspace root:
+
+```powershell
+docker compose up --build
+```
+
+The backend is available at `http://localhost:4000` on the host (port `4000`
+inside its container), and the frontend at `http://localhost:5173`. Set
+`PUBLIC_BASE_URL=http://localhost:4000` in `lms-backend\.env.dev` so profile
+picture URLs use the backend's browser-accessible origin. Uploaded images are
+served under `/uploads` and stored in the `backend_uploads` named volume; they
+will not appear in the host's `lms-backend\uploads` directory. On startup, the
+backend container generates the Prisma client, runs `prisma migrate deploy`,
+then starts the development server. Ensure the host PostgreSQL server and
+database are available before starting Compose.
+
+The admin account is not seeded automatically. To create it, add
+`ADMIN_FULL_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` to
+`lms-backend\.env.dev`, then run from the workspace root:
+
+```powershell
+docker compose exec backend npm run db:seed
+```
+
+Useful Compose commands, also run from the workspace root:
+
+```powershell
+docker compose logs -f backend frontend
+docker compose down
+```
+
+The `backend_uploads` named volume preserves uploaded files when containers
+are recreated. This development Compose setup uses bind-mounted source code
+and is not a production deployment configuration.
+
 ## ✨ Setup from scratch
 
 ## ⚡ TypeScript & Development Dependencies Setup
