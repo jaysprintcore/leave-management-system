@@ -23,6 +23,30 @@ pnpm build
 pnpm lint
 ```
 
+## Docker Compose
+
+The workspace-level [`docker-compose.yml`](../docker-compose.yml) runs the
+frontend and backend in development containers. From the workspace root,
+prepare the root Compose environment file and backend environment file (the
+backend README has the full setup details):
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item lms-backend\.env.dev.example lms-backend\.env.dev
+docker compose up --build
+```
+
+Open the frontend at `http://localhost:5173`. In this Compose setup, the
+browser-facing API URL is `http://localhost:4000/v1`; Compose sets
+`VITE_API_ENDPOINT` for the frontend container, overriding any value from
+`lms-frontend/.env`. That frontend env file is for running Vite directly on the
+host. The backend listens on and is published as port `4000`. Set
+`PUBLIC_BASE_URL=http://localhost:4000` in `lms-backend/.env.dev` so uploaded
+profile pictures resolve in the browser. Image files are persisted in the
+backend's `backend_uploads` Docker volume, not in the host source directory.
+PostgreSQL must already be running on the host at port `5432`; Compose does not
+start a database container.
+
 ## Current API integration
 
 The frontend is wired to `POST /users/login`, `POST /users/register`,
