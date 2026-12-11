@@ -13,6 +13,8 @@ import leaveRoutes from './services/leave/routes/leave.routes';
 import userRoutes from './services/user/routes/user.routes';
 
 const app: Application = express();
+// Behind Vercel's proxy: trust the first hop so rate limiting sees the real client IP.
+app.set('trust proxy', 1);
 
 const allowedURLs = env.WHITE_LIST_URLS || [];
 

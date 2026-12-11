@@ -41,6 +41,12 @@ function safeRequestUrl(url: string | undefined): string | undefined {
 // eslint-disable-next-line node/no-process-env
 const isDevelopment = process.env.NODE_ENV === 'development';
 
+const isServerless = Boolean(process.env.VERCEL);
+
+if (!isDevelopment && !isServerless) {
+  ensureDir(logDir).catch(err => console.error('Failed to create log directory:', err));
+}
+
 const transport = isDevelopment
   ? {
       target: 'pino-pretty',
@@ -50,10 +56,9 @@ const transport = isDevelopment
         ignore: 'pid,hostname',
       },
     }
-  : {
-      target: 'pino/file',
-      options: { destination: logFile },
-    };
+  : isServerless
+    ? undefined // plain JSON to stdout, visible in Vercel logs
+    : { target: 'pino/file', options: { destination: logFile } };
 
 export const logger = pino({
   // eslint-disable-next-line node/no-process-env
